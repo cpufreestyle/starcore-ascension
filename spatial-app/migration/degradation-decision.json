@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "status": "approved",
+  "approved_capabilities": [
+    "effect.points-sprite"
+  ],
+  "approved_by": "cpufreestyle（TeamSpark 组长）",
+  "approved_at": "2026-12-07",
+  "rationale": "PICO Spatial 无屏幕后期合成通道，官方映射表对 effect.points-sprite 只允许 approximate。已实测三种替代：实心透明球壳（硬边玻璃罩感，判不可用）、billboard quad（0 降级但视觉差距扩大到 15-20%，为画质否决）、径向渐变 Sprite（差距 5-10%，判可作为正式方案）。据此保留 Sprite 方案并接受该近似。",
+  "evidence": [
+    "preview/ab-_bloom_baseline.png",
+    "preview/ab-glowshell-v2.png",
+    "preview/ab-glowshell-v3-quad.png",
+    "spatial-app/migration/quad-glow-experiment.patch"
+  ],
+  "approval_evidence": "用户在本次会话中对「批准」提问直接回复「批准」，明确接受 effect.points-sprite 的 approximate 近似（发光以径向渐变广告牌实现，与 bloom 视觉差距 5-10%）；批准前已向其出示三版对比截图与 0 降级方案的画质代价数据（15-20%），用户仍选择保留画质优先方案。"
+}

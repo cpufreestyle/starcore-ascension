@@ -8,6 +8,11 @@ android {
     namespace = "com.cpufreestyle.starcore.spatial"
     compileSdk = 35
 
+    // GLB/USDZ 等已压缩的二进制 3D 资产必须跳过 aapt 二次压缩，否则 Entity.loadSuspend 读不出（RES-09）
+    androidResources {
+        noCompress += listOf("glb", "gltf", "usdz", "ktx2", "dds")
+    }
+
     defaultConfig {
         applicationId = "com.cpufreestyle.starcore.spatial"
         minSdk = 35

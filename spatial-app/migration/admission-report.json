@@ -4,9 +4,9 @@
   "floor": 70.0,
   "score": 97.89,
   "shortfall": 2.11,
-  "status": "needs_degradation_approval",
-  "admitted": false,
-  "requires_degradation_approval": true,
+  "status": "degraded_approved",
+  "admitted": true,
+  "requires_degradation_approval": false,
   "degraded_capabilities": [
     "effect.points-sprite"
   ],
