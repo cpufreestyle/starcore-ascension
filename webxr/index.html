@@ -129,7 +129,7 @@ async function enterXR(mode) {
 
   if (mode === 'ar') {
     scene.background = null;                     // 透视下不能有黑底
-    hudPanel.position.set(0, 1.9, 0);            // 面板浮在棋盘上方
+    hudPanel.position.set(0, 0.85, 0);           // 相对棋盘顶部，而非固定世界高度 1.9
     xrGroup.visible = false;                     // 等 hit-test 命中桌面再摆出来
     xrState.viewerSpace = await session.requestReferenceSpace('viewer');
     xrState.hitTestSource = await session.requestHitTestSource({ space: xrState.viewerSpace });
@@ -473,6 +473,35 @@ exitBtn.position.set(0.98, -0.46, 0.01);
 exitBtn.renderOrder = 8;
 hudPanel.add(exitBtn);
 
+// 「移动位置」按钮：MR 里放置_once_ 之后原本没有第二条路径回到选点状态，
+// 放歪了就只能认了。点它重新进入 hit-test 选点，棋盘保持可见便于对齐。
+const moveBtnTex = (() => {
+  const c = document.createElement('canvas');
+  c.width = 320; c.height = 96;
+  const g = c.getContext('2d');
+  g.fillStyle = 'rgba(28,42,74,.92)';
+  g.beginPath(); g.roundRect(0, 0, 320, 96, 24); g.fill();
+  g.strokeStyle = 'rgba(150,190,250,.5)'; g.lineWidth = 3; g.stroke();
+  g.fillStyle = '#eaf2ff'; g.textAlign = 'center';
+  g.font = '500 42px -apple-system, "PingFang SC", sans-serif';
+  g.fillText('移动位置', 160, 62);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+})();
+const moveBtn = new THREE.Mesh(
+  new THREE.PlaneGeometry(0.58, 0.17),
+  new THREE.MeshBasicMaterial({ map: moveBtnTex, transparent: true, depthTest: false })
+);
+moveBtn.position.set(0.34, -0.46, 0.01);
+moveBtn.renderOrder = 8;
+hudPanel.add(moveBtn);
+
+const uiTargets = [
+  { mesh: moveBtn, run: () => startReposition() },
+  { mesh: exitBtn, run: () => endXRSession() },
+];
+
 function drawHud() {
   const c = hudCtx;
   c.clearRect(0, 0, hudCanvas.width, hudCanvas.height);
@@ -726,9 +755,10 @@ for (let i = 0; i < 2; i++) {
   const c = renderer.xr.getController(i);
   c.addEventListener('select', () => {
     probeEvt('select', { mode: xrState.mode, placed: xrState.placed });
-    // 退出按钮优先：它不在棋盘拾取平面上，必须单独测
+    // UI 面片优先：它们不在棋盘拾取平面上，必须单独测
     setRayFrom(c);
-    if (raycaster.intersectObject(exitBtn, false).length) { endXRSession(); return; }
+    const uiHit = raycaster.intersectObjects(uiTargets.map((u) => u.mesh), false)[0];
+    if (uiHit) { uiTargets.find((u) => u.mesh === uiHit.object).run(); return; }
     if (xrState.mode === 'ar' && !xrState.placed) { placeBoardAtReticle(); return; }
     const idx = pickFromController(c);
     if (idx >= 0) tap(idx);
@@ -745,8 +775,24 @@ for (let i = 0; i < 2; i++) {
   try { grip.add(ctrlFactory.createControllerModel(grip)); } catch (e) { /* 无手柄模型 */ }
   scene.add(grip);
 }
+function startReposition() {
+  if (xrState.mode !== 'ar') { toast('「移动位置」仅在 MR（透视）模式下可用'); return; }
+  xrState.placed = false;
+  xrGroup.visible = true;
+  reticle.visible = false;   // 下一帧由 hit-test 结果重新点亮
+  probeEvt('reposition', {});
+  toast('移动准星到桌面，点一下放置');
+}
+
 function placeBoardAtReticle() {
-  if (!reticle || !reticle.visible) return;
+  if (!reticle || !reticle.visible) {
+    probeEvt('place_no_reticle', {});
+    toast('还没命中平面：缓慢移动准星扫过桌面/地面，出现光环后再点');
+    return;
+  }
+  // 重新定位时先释放旧锚点，否则会留下一个仍在更新棋盘的自由度
+  if (xrState.anchor?.delete) { try { xrState.anchor.delete(); } catch (e) {} }
+  xrState.anchor = null;
   const pos = new THREE.Vector3(), quat = new THREE.Quaternion(), scl = new THREE.Vector3();
   reticle.matrix.decompose(pos, quat, scl);
   xrGroup.position.copy(pos);
