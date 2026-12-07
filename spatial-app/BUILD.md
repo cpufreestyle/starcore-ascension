@@ -48,5 +48,27 @@ python3 .agents/skills/spatial-quality-review/scripts/check_spatial_code.py \
 
 ## 尚未验证
 
-平面锚定 / `openStage` 的运行时行为无法在本机模拟器验证（模拟器无真实场景理解），
-需要朋友手上的 PICO 真机 —— 见 `migration/verification-plan.json` 的真机项。
+平面锚定 / `openStage` 的运行时行为无法在本机模拟器验证，需要朋友手上的 PICO 真机
+—— 见 `migration/verification-plan.json` 的真机项。
+
+本机 PICO 模拟器 6.3.0 **起不来**，实测证据：
+
+```
+ERROR | Failed to unbox VkImage 0x...
+ERROR | Failed to unbox VkDeviceMemory 0x...
+FATAL | FATAL in validateRequiredHandle, err code: 4300000000: performBindImageMemory:memory
+```
+
+`hw.gpu.mode` 从 `auto` 改 `swiftshader_indirect` 后崩溃点完全相同，
+说明不是渲染后端选择问题，而是该模拟器版本在当前 macOS（27.3 / arm64）上的 Vulkan 路径不可用。
+`pico-cli emulator start` 不暴露 GPU 参数，只能改 AVD `config.ini`（已试并还原）。
+
+因此目前的本地验证边界是：
+
+| 层 | 验证手段 | 状态 |
+|---|---|---|
+| 规则引擎 | `:app:testDebugUnitTest` | 10 通过 0 失败 |
+| SDK 用法事实 | `check_spatial_code.py` | 零发现 |
+| 可编译/可打包 | `:app:compileDebugKotlin` / `:app:assembleDebug` | 通过，APK 49.0MB |
+| 运行时画面 | 模拟器 / 真机 | **受阻**：模拟器崩溃，待真机 |
+
