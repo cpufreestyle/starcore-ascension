@@ -1,29 +1,89 @@
 package com.cpufreestyle.starcore.spatial.content
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.pico.spatial.core.ecs.Entity
-import com.pico.spatial.core.ecs.TransformComponent
-import com.pico.spatial.core.math.EulerAngles
-import com.pico.spatial.core.math.Vector3
 import com.cpufreestyle.starcore.spatial.R
+import com.cpufreestyle.starcore.spatial.game.GameConfig
+import com.cpufreestyle.starcore.spatial.game.StarCoreGame
 import com.pico.spatial.ui.design.PicoTheme
 import com.pico.spatial.ui.design.Text
-import com.pico.spatial.ui.foundation.content.SpatialView
-import com.pico.spatial.ui.foundation.material.backgroundMaterial
-import com.pico.spatial.ui.platform.Material
 
+/**
+ * 首页：2D 控制面板（分数 / 提示 / 重开）叠加 3D 棋盘场景。
+ *
+ * 舞台入口沿用模板的 DefaultStage（见 Main.kt），不在这里自行 openStage。
+ * 面板用标准 Compose 控件，符合「2D 控件走 Android 无障碍路径」的要求。
+ */
 @Composable
 fun HomeStage() {
-    // Add your own Spatial content here
+    val context = LocalContext.current
+    val prefs = remember(context) {
+        context.getSharedPreferences("starcore", android.content.Context.MODE_PRIVATE)
+    }
 
+    var configKey by remember { mutableIntStateOf(0) }
+    val game = remember(configKey) { StarCoreGame(GameConfig()).also { it.reset() } }
+    // 提示文案在组合期取出，clickable/remember 里不能再调用 @Composable 函数
+
+    var score by remember { mutableIntStateOf(0) }
+    var best by remember { mutableIntStateOf(prefs.getInt("best", 0)) }
+    val initialHint = stringResource(R.string.panel_hint_initial, game.config.maxLevel)
+    val newRoundHint = stringResource(R.string.panel_hint_new_round)
+    var message by remember { mutableStateOf(initialHint) }
+
+    androidx.compose.foundation.layout.Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(20.dp),
+    ) {
+        // 3D 棋盘铺满，面板浮在上方
+        StarCoreScene(
+            game = game,
+            onMessage = { text ->
+                message = text
+                if (game.score > best) {
+                    best = game.score
+                    prefs.edit().putInt("best", best).apply()
+                }
+            },
+            onScoreChanged = { score = it },
+        )
+
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                stringResource(R.string.app_name),
+                style = PicoTheme.typography.titleMedium,
+            )
+            Text(
+                stringResource(R.string.panel_score, score, best),
+                style = PicoTheme.typography.titleMedium,
+            )
+            Text(message, style = PicoTheme.typography.bodyMedium)
+            Text(
+                stringResource(R.string.panel_restart),
+                style = PicoTheme.typography.bodyMedium,
+                modifier = Modifier.clickable {
+                    configKey++
+                    score = 0
+                    message = newRoundHint
+                },
+            )
+        }
+    }
 }

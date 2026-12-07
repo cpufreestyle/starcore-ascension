@@ -1,4 +1,20 @@
 <resources>
-    <string name="app_name">StarCoreSpatial</string>
+    <string name="app_name">合成星核 · 升维</string>
     <string name="hello">Hello, Spatial SDK！</string>
+
+    <!-- 面板文案（检查器 HC-01：用户可见文字集中在资源里，便于翻译与无障碍朗读） -->
+    <string name="panel_score">分数 %1$d · 最高 %2$d</string>
+    <string name="panel_hint_initial">点相邻的同级星核合成，合出 lv%1$d 触发爆发</string>
+    <string name="panel_hint_new_round">新的一局，点相邻同级星核开始合成</string>
+    <string name="panel_restart">重新开始</string>
+
+    <!-- 规则引擎运行时提示 -->
+    <string name="msg_selected">已选中 lv%1$d，再点相邻同级合成</string>
+    <string name="msg_merged">合成 lv%1$d（+%2$d）</string>
+    <string name="msg_burst">星核爆发！清掉 %1$d 颗，总分 %2$d</string>
+    <string name="msg_placed">放置 lv%1$d</string>
+    <string name="msg_reject_level">已是最高等级</string>
+    <string name="msg_reject_diff">等级不同，无法合成</string>
+    <string name="msg_reject_far">要相邻才能合成</string>
+    <string name="msg_load_failed">lv%1$d 模型加载失败：%2$s</string>
 </resources>
