@@ -50,6 +50,13 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 // 这样在 PICO Spatial 侧可用 UnlitMaterial + PolygonFillMode 等价重建，无需降级。
 // VRButton 只处理 immersive-vr，拿不到 AR 的 hit-test/anchors，因此自己实现双模式入口
 import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFactory.js';
+// 屏幕后期 bloom：只用于非沉浸路径（桌面 / 手机浏览器）。
+// EffectComposer 渲染到自己的 target，与 XR 会话的 framebuffer 冲突，
+// 所以进入 immersive-vr / immersive-ar 后必须走 renderer.render 原生路径。
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 /* ============================ 规则参数 ============================ */
 /* 数值真源：design/starcore.shared.json（Unity / Kotlin Spatial 移植读同一份）
@@ -80,6 +87,22 @@ const AR_SCALE = B.arWorldScale;         // 棋盘 6.5 单位 → 约 1.04 m，�
 // 放置指示器（hit-test 命中点）：scene 建好后再实例化，见下方 initReticle
 let reticle = null;
 
+/* 设备侧遥测：头显上 screencap 与 DevTools 都常不可用（实测 Quest screencap 返回 0 字节、
+   OculusBrowser 默认不暴露 devtools socket），改用带 query 的 GET 写进静态服务器访问日志，
+   这样「会话是否起来 / hit-test 有没有命中 / 锚定是否建立 / 帧率」都有可核查的实测证据。
+   仅在 ?probe=1 下启用，正常游玩不产生任何额外请求。 */
+const PROBE = new URLSearchParams(location.search).get('probe');
+function probeEvt(name, data) {
+  if (!PROBE) return;
+  try {
+    new Image().src = '/__xrev?n=' + encodeURIComponent(name)
+      + '&d=' + encodeURIComponent(JSON.stringify(data || {}))
+      + '&t=' + Date.now();
+  } catch (e) { /* 遥测失败不影响游戏 */ }
+}
+let probeFrames = 0;
+let probeWindowStart = 0;
+
 async function enterXR(mode) {
   const opts = mode === 'ar'
     ? { requiredFeatures: ['local-floor'], optionalFeatures: ['hit-test', 'plane-detection', 'anchors', 'dom-overlay'], domOverlay: { root: document.body } }
@@ -88,9 +111,15 @@ async function enterXR(mode) {
   try {
     session = await navigator.xr.requestSession(mode === 'ar' ? 'immersive-ar' : 'immersive-vr', opts);
   } catch (e) {
+    probeEvt('session_fail', { mode, msg: String(e?.message || e).slice(0, 120) });
     toast('进入 ' + mode.toUpperCase() + ' 失败：' + (e?.message || e));
     return;
   }
+  probeEvt('session_start', {
+    mode,
+    floor: renderer.xr.getReferenceSpace() ? 'ok' : 'none',
+    frameRate: session.frameRate ?? null,
+  });
   xrState.mode = mode;
   xrState.placed = false;
   renderer.xr.setReferenceSpaceType('local-floor');
@@ -140,6 +169,19 @@ function buildXrButtons() {
   Promise.all([vr, ar]).then(([hasVr, hasAr]) => {
     mk('进入 VR', 'vr', hasVr);
     mk('进入 MR（透视）', 'ar', hasAr);
+    // 设备能力回报探针：头显上 screencap / DevTools 都可能不可用，
+    // 用一条带 query 的 GET 把检测结果写进静态服务器访问日志，形成可核查的实测证据。
+    if (new URLSearchParams(location.search).get('probe')) {
+      const gpu = (() => {
+        try {
+          const gl = document.createElement('canvas').getContext('webgl2');
+          const d = gl && gl.getExtension('WEBGL_debug_renderer_info');
+          return d ? String(gl.getParameter(d.UNMASKED_RENDERER_WEBGL)).slice(0, 60) : null;
+        } catch (e) { return null; }
+      })();
+      const payload = { vr: !!hasVr, ar: !!hasAr, xr: !!navigator.xr, gpu, ua: navigator.userAgent.slice(0, 90) };
+      new Image().src = '/__xrprobe?t=' + Date.now() + '&d=' + encodeURIComponent(JSON.stringify(payload));
+    }
     if (!hasVr && !hasAr) {
       const tip = document.createElement('span');
       tip.textContent = '此浏览器不支持 WebXR（需头显或 Chrome/Edge + 安全上下文）';
@@ -158,6 +200,19 @@ scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 
 const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.05, 60);
 camera.position.set(0, 4.35, 4.9);
+
+/* ---------- 非沉浸路径的 bloom（合成器必须在 scene/camera 之后建）----------
+   strength 可用 ?bloom=0.6 现场调，?bloom=0 直接关掉。
+   EffectComposer 渲染到自有 target，与 XR 会话 framebuffer 冲突，
+   因此 isPresenting 时走原生 renderer.render，沉浸画面不受合成器影响。 */
+const BLOOM_STRENGTH = Number(new URLSearchParams(location.search).get('bloom') ?? 0.38);
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloomPass = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), BLOOM_STRENGTH, 0.45, 0.95);
+composer.addPass(bloomPass);
+composer.addPass(new OutputPass());
+let bloomEnabled = BLOOM_STRENGTH > 0;
+let bloomSlowFrames = 0;
 
 // 非 XR 时手动轨道；XR 时由 headset 接管相机
 const xrGroup = new THREE.Group();
@@ -625,9 +680,22 @@ function placeBoardAtReticle() {
   // 锚点：让棋盘钉在真实桌面上，头显走动不漂移（PICO 已实现 WebXR Anchors Module）
   const session = renderer.xr.getSession?.();
   const refSpace = renderer.xr.getReferenceSpace();
-  if (session?.referenceSpace && typeof pos.constructor.fromMatrix === 'function' && refSpace?.createAnchor) {
-    const m = new DOMMatrix([scl.x, 0, 0, 0, 0, scl.y, 0, 0, 0, 0, scl.z, 0, pos.x, pos.y, pos.z, 1]);
-    refSpace.createAnchor(m, pos, quat).then(a => { xrState.anchor = a; }).catch(() => {});
+  // 锚点：让棋盘钉在真实桌面上，参考空间重置/重定位后仍留在原处。
+  // 规范签名是 XRSpace.createAnchor(XRRigidTransform, XRSpace)。
+  // 原写法用 pos.constructor.fromMatrix(matrix) 探测：Vector3 没有 fromMatrix、
+  // matrix 也未定义，守卫恒为假，导致锚点从未真正建立 —— 此处按规范重建。
+  probeEvt('placed', { x: +pos.x.toFixed(3), y: +pos.y.toFixed(3), z: +pos.z.toFixed(3) });
+  if (refSpace?.createAnchor && typeof XRRigidTransform === 'function') {
+    const xf = new XRRigidTransform(
+      { x: pos.x, y: pos.y, z: pos.z, w: 1 },
+      { x: quat.x, y: quat.y, z: quat.z, w: quat.w }
+    );
+    refSpace.createAnchor(xf, refSpace).then((a) => {
+      xrState.anchor = a;
+      probeEvt('anchor', { ok: true });
+    }).catch((e) => probeEvt('anchor', { ok: false, err: String(e?.name || e?.message || e).slice(0, 80) }));
+  } else {
+    probeEvt('anchor', { ok: false, unsupported: true });
   }
   toast('已放置到桌面 · 现在可以合成星核');
 }
@@ -642,8 +710,14 @@ function pickFromController(controller) {
 
 /* ============================ 主循环 ============================ */
 let orbit = 0;
-renderer.setAnimationLoop(() => {
-  const dt = 0.016;
+let lastFrameT = 0;
+let frameCount = 0;
+renderer.setAnimationLoop((t) => {
+  // 用真实帧间隔，而非固定 0.016：Quest Browser 常跑 72/90/120Hz，
+  // 固定步长会让自转、弹出衰减、选中环转速整体按比例偏移。
+  // 上限 0.05s 防止切后台回来时跳一大步。
+  const dt = lastFrameT ? Math.min((t - lastFrameT) / 1000, 0.05) : 0.016;
+  lastFrameT = t;
   for (const m of meshes) {
     if (!m) continue;
     m.rotation.y += dt * m.userData.spin;
@@ -679,9 +753,33 @@ renderer.setAnimationLoop(() => {
     orbit += dt * 0.06;
     camera.position.set(Math.sin(orbit) * 0.45, 4.35, 4.9);
     camera.lookAt(0, 0.15, 0);
-    renderer.render(scene, camera);
+    if (bloomEnabled) {
+      // 弱设备保护：预热 180 帧后若持续低于 ~25fps，自动关掉合成器回到原生渲染
+      frameCount++;
+      if (frameCount > 180) {
+        if (dt > 0.04) { if (++bloomSlowFrames > 90) { bloomEnabled = false; toast('已自动关闭 bloom 后期以保帧率'); } }
+        else bloomSlowFrames = 0;
+      }
+      composer.render();
+    } else {
+      renderer.render(scene, camera);
+    }
   } else {
     renderer.render(scene, camera);
+  }
+
+  // 会话内帧率采样：按 180 帧窗口的实际耗时算，比单帧倒数稳
+  if (PROBE && renderer.xr.isPresenting) {
+    if (!probeWindowStart) probeWindowStart = t;
+    if (++probeFrames % 180 === 0) {
+      const secs = (t - probeWindowStart) / 1000;
+      probeEvt('fps', {
+        fps: secs > 0 ? Math.round(180 / secs) : null,
+        mode: xrState.mode,
+        nominal: renderer.xr.getSession?.()?.frameRate ?? null,
+      });
+      probeWindowStart = t;
+    }
   }
 });
 
@@ -704,6 +802,7 @@ addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
+  composer.setSize(innerWidth, innerHeight);   // 合成器的离屏 target 要跟着窗口走
 });
 
 reset();
