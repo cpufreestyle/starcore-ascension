@@ -67,6 +67,8 @@ const GRID = B.grid, CELL = B.cellSize, MAX_LV = B.maxLevel;
 const SPAWN_START = B.initialCores;
 // 等级半径：保证进化链的体积递进（与资产管线同一套曲线）
 const TIER_R = [0, ...SHARED.tiers.map(t => t.radius)];
+const TIER_C = [null, ...SHARED.tiers.map(t => t.color)];   // 十六进制串，按等级索引
+const TIER_E = [0, ...SHARED.tiers.map(t => t.emissiveIntensity ?? 1)];
 const MODELS = [null, ...SHARED.tiers.map(t => '../' + t.asset)];
 
 /* ============================ 渲染器 / 场景 ============================ */
@@ -327,22 +329,54 @@ const glowTex = (() => {
   return tex;
 })();
 
+const glowCoreTex = (() => {
+  // 紧密核心层：衰减更陡，负责"亮"
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  const grd = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  grd.addColorStop(0.00, 'rgba(255,255,255,1)');
+  grd.addColorStop(0.16, 'rgba(255,255,255,0.66)');
+  grd.addColorStop(0.42, 'rgba(255,255,255,0.14)');
+  grd.addColorStop(1.00, 'rgba(255,255,255,0)');
+  g.fillStyle = grd; g.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+})();
+
+// 整体亮度旋钮：?glow=1.2 更发光，?glow=0 关掉。
+// 桌面 bloom 已叠加一层溢出，必要时可用它把 Sprite 压回去。
+const GLOW_MUL = Number(new URLSearchParams(location.search).get('glow') ?? 1);
+const EMIS_MUL = Number(new URLSearchParams(location.search).get('emis') ?? 1);
+const glowCache = new Map();   // lv -> [haloMat, coreMat]，同等级 25 颗共享
+
 function addGlowShell(pivot, lv) {
-  const mat = new THREE.SpriteMaterial({
-    map: glowTex,
-    color: new THREE.Color(COLORS[lv]),
-    transparent: true,
-    opacity: 0.30 + lv * 0.075,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    depthTest: true,
-  });
-  const sp = new THREE.Sprite(mat);
-  sp.scale.setScalar(TIER_R[lv] * 3.6);
-  sp.position.y = TIER_R[lv] * 0.35;
-  sp.renderOrder = 3;
-  pivot.add(sp);
-  return sp;
+  let mats = glowCache.get(lv);
+  if (!mats) {
+    const col = new THREE.Color(TIER_C[lv]);
+    const mk = (map, base, per) => new THREE.SpriteMaterial({
+      map, color: col, transparent: true,
+      opacity: Math.min(1, (base + lv * per) * GLOW_MUL),
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      depthTest: true,
+    });
+    // 外晕大而淡负责"开"，核心小而亮负责"刺眼"，两层都是加法混合所以无硬边
+    mats = [mk(glowTex, 0.26, 0.055), mk(glowCoreTex, 0.34, 0.05)];
+    glowCache.set(lv, mats);
+  }
+  const halo = new THREE.Sprite(mats[0]);
+  halo.scale.setScalar(TIER_R[lv] * 5.4);
+  halo.position.y = TIER_R[lv] * 0.35;
+  halo.renderOrder = 2;
+  const core = new THREE.Sprite(mats[1]);
+  core.scale.setScalar(TIER_R[lv] * 2.3);
+  core.position.y = TIER_R[lv] * 0.35;
+  core.renderOrder = 3;
+  pivot.add(halo, core);
+  pivot.userData.glow = [halo, core];
+  return halo;
 }
 
 function normalize(src, lv) {
@@ -350,7 +384,21 @@ function normalize(src, lv) {
   const size = box.getSize(new THREE.Vector3());
   const center = box.getCenter(new THREE.Vector3());
   const k = (TIER_R[lv] * 2) / Math.max(size.x, size.y, size.z);
-  src.traverse(o => { if (o.isMesh) { o.castShadow = true; } });
+  src.traverse(o => {
+    if (!o.isMesh) return;
+    o.castShadow = true;
+    // 分级自发光：强度取 shared.json 的 emissiveIntensity（0.28→0.98 随等级线性升），
+    // 色调取该级配色。此前注释写着"分级自发光"但没有任何地方应用它，等于没做。
+    // 过曝可用 ?emis=0.5 压暗，?emis=0 关闭。
+    if (EMIS_MUL > 0) {
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of mats) {
+        if (!m || !('emissive' in m)) continue;
+        m.emissive = new THREE.Color(TIER_C[lv]);
+        m.emissiveIntensity = TIER_E[lv] * EMIS_MUL;
+      }
+    }
+  });
   src.scale.setScalar(k);
   src.position.set(-center.x * k, -center.y * k, -center.z * k);
   const pivot = new THREE.Group();
@@ -463,6 +511,7 @@ function place(idx, lv) {
   pivot.position.set(x, pivot.userData.seatY || 0.3, z);
   pivot.userData.lv = lv;
   pivot.userData.spin = 0.2 + lv * 0.06;
+  addGlowShell(pivot, lv);   // 之前只定义了函数没接调用点，等于整层发光被丢了
   coreRoot.add(pivot);
   meshes[idx] = pivot;
   maxLv = Math.max(maxLv, lv);
