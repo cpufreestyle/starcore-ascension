@@ -1,0 +1,76 @@
+# Quest 3 部署与 MR/AR 验收
+
+## 先说结论：Spatial APK 装不到 Quest，WebXR 版可以
+
+| | 能否跑在 Quest 3 | 原因 |
+|---|---|---|
+| `spatial-app/`（Kotlin Spatial APK） | **不能** | `minSdk = 35`（Android 15），Quest 地平线系统基于 Android 10；且 Spatial 运行时类由 PICO OS 框架提供（实测非 PICO 设备起即 `NoClassDefFoundError: com.spatial.app.SpatialContainerInfo`） |
+| `webxr/`（Three.js WebXR 版） | **能** | Quest Browser 支持 `immersive-vr` 与 `immersive-ar` 透视，含 hit-test / anchors / plane-detection / 手跟踪 |
+
+画面质量上 `webxr/` 也是浏览器端最好的那一版：8 级 Tripo GLB + PBR 贴图，
+无屏幕后期 bloom，发光靠自发光壳层，在头显里能保持 90Hz 预算。
+
+## 路线 1（推荐，完全不依赖外网）：adb reverse + localhost
+
+WebXR 要求安全上下文：HTTPS 或 **经 adb reverse 的 localhost**。后者不需要证书、不需要 DNS、
+不受本机海外路由影响，是网络受限环境下最稳的一条。
+
+```bash
+export PATH="/opt/homebrew/bin:$PATH"
+cd "/Users/a1-6/AI Shared/repo/gamejam-2027"
+
+# 1) 起静态服务（站点根必须是仓库根，页面里用的是 ../design、../assets 相对路径）
+python3 -m http.server 8080 --bind 127.0.0.1 &
+
+# 2) Quest 开 USB 调试并连线后，把端口反向映射到头显自身
+adb devices                       # 确认 Quest 序列号在列
+adb reverse tcp:8080 tcp:8080
+
+# 3) 在 Quest Browser 打开：
+#    http://localhost:8080/webxr/index.html
+```
+
+进页面后右下角应出现「进入 VR」和「进入 MR（透视）」两个按钮（都已 ≥56px，注视可点）。
+按钮变灰表示 `isSessionSupported` 返回 false——先确认地址是 `localhost` 而不是局域网 IP。
+
+## 路线 2：QW Pages 已发布站点
+
+`https://3yjvevrl.qwenwork.host/`（根路径自动跳转 `webxr/index.html`）
+
+注意：本机所在网络目前**海外路由不通**（`github.com` 经代理回 503/000，
+`cdn.jsdelivr.net` 同样连不上），所以我无法从这台机器回取验证该域名可达性。
+请在 Quest 上直接打开确认。
+
+## 路线 3：GitHub Pages
+
+`https://cpufreestyle.github.io/starcore-ascension/webxr/`
+国内网络下经常连不上，仅作备用。
+
+## MR / AR 已实现到什么程度
+
+| 能力 | 状态 | 说明 |
+|---|---|---|
+| `immersive-ar` 透视 | 已实现 | 会话设 `scene.background = null`，棋盘待放置 |
+| hit-test 放棋盘 | 已实现 | 视空间射线 + reticle，扣扳机/捏合落到真实平面 |
+| anchors 持久化 | 已实现 | 命中后用 `refSpace.createAnchor` 锁定，头显移动不漂移 |
+| plane-detection | 已申请 + 已修 | **本轮补上 `session.initiateRoomCapture()`**——Meta 不先调它，`detectedPlanes` 恒空 |
+| 手柄 / 手跟踪 | 已实现 | 射线自绘 + `getController(i)` 的 `select`；Quest 捏合同样触发 select |
+| 会话内文字提示 | 已修 | Quest/PICO 无 DOM Overlay，提示改为画进 3D HUD（已像素级验证） |
+| `dom-overlay` | optional 申请 | 支持则用，不支持不影响 |
+
+## 真机验收要点
+
+1. **A 透视与放置**：进入 MR 后是否看到真实房间；reticle 是否贴在地面/桌面；点一下棋盘是否钉在该处。
+2. **B 抗漂移**：放置后绕着走一圈，棋盘应留在原地（anchors）。若跟着头显走 = 锚定没生效。
+3. **C 合成链**：连合成到 lv8，检查 8 级外形是否**彼此可辨**（这是 Tripo 资产定稿时的核心结论）。
+4. **D 帧率**：Quest 3 上应稳 72/90Hz。用 OVR Metrics Tool 或 `session.frameRate` 看；
+   掉帧优先查 `RoomEnvironment` 的 PMREM 与阴影贴图尺寸。
+5. **E 提示可见性**：合成/拒绝原因要能在头显里看到（这条专验 3D HUD 镜像）。
+6. **F 平面检测**：`initiateRoomCapture()` 生效的话，Meta 会先请求空间标定授权。
+
+## 已知限制
+
+- 握持模型（controller mesh）需要联网取 `@webxr-input-profiles` 资源，外网不通时静默降级，
+  只影响手柄外观，不影响射线与选择。
+- `spatial-app/` 的 Kotlin 版仍是参赛主路径（PICO Space 赛道），Quest 只是提前验证
+  交互与 MR 表现——两版共用 `design/starcore.shared.json` 的同一套数值。
