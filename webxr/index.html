@@ -742,7 +742,9 @@ function freeCells() {
 function adjacentPairs() {
   const out = [];
   for (let i = 0; i < board.length; i++) {
-    if (!board[i]) continue;
+    // 必须排除 MAX_LV：lv8 之间同级但合不了（tap 里有 board[a] < MAX_LV 的判定）。
+    // 之前把它们算成"有对"，导致兜底以为局面有解、玩家实际无事可做。
+    if (!board[i] || board[i] >= MAX_LV) continue;
     for (const j of neighbors(i)) if (j > i && board[j] === board[i]) out.push([i, j]);
   }
   return out;
@@ -751,12 +753,17 @@ function adjacentPairs() {
 function spawn(n) {
   // 反挫败规则：空格少于 3 时不再压新核，否则盘面会被低等级核填满而死局
   // （实测：无此规则时自动对局 30 次合成即 25 格塞满，最高只到 lv5）
-  if (freeCells().length < RULES.spawn.antiFrustrationFreeCells) return;
-  const free = freeCells();
-  for (let k = 0; k < n && free.length; k++) {
-    const idx = free.splice(Math.floor(Math.random() * free.length), 1)[0];
-    place(idx, randomLevel());
+  const gated = freeCells().length < RULES.spawn.antiFrustrationFreeCells;
+  if (!gated) {
+    const free = freeCells();
+    for (let k = 0; k < n && free.length; k++) {
+      const idx = free.splice(Math.floor(Math.random() * free.length), 1)[0];
+      place(idx, randomLevel());
+    }
   }
+  // 防死局必须在门控**之外**执行。原写法 guaranteeMove() 写在门控 return 之后，
+  // 于是空格不足时连兜底一起被跳过，出现「有空格但无可合对」的软锁
+  // （实测 28 次合成后 free=2 / occupied=23 / over=false，玩家无事可做）。
   guaranteeMove();
   if (!hasMove()) endGame();
 }
@@ -773,11 +780,10 @@ function guaranteeMove() {
   return false;
 }
 function hasMove() {
-  if (freeCells().length) return true;
-  for (let i = 0; i < board.length; i++) {
-    if (board[i] && neighbors(i).some(j => board[j] === board[i])) return true;
-  }
-  return false;
+  // 与 2D 版 canMergeAnywhere() 对齐：只认「存在可合成对」。
+  // 去掉手动放置后，"有空格"不再是玩家可执行的操作，不能算作有解；
+  // 否则局面会停在"有空格、无对可合、又不判负"的软锁里。
+  return adjacentPairs().length > 0;
 }
 function endGame() {
   over = true;
@@ -870,10 +876,11 @@ function showSelection(idx) {
 
 function tap(idx) {
   if (over) return;
-  if (!board[idx]) {                  // 点空格：放一颗新核（给玩家一点主动权）
-    place(idx, randomLevel());
-    syncHud();
-    if (!hasMove()) endGame();
+  if (!board[idx]) {
+    // 与已上线 2D 版对齐（arcade/games/starcore/js/game.js:750）：
+    // 点空位只取消选中，不生成新核。防死局改由 spawn 之外无条件执行的
+    // guaranteeMove() 负责，不再需要"手动放置"当逃生口。
+    clearSelection();
     return;
   }
   if (selected === -1) {

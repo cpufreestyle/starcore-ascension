@@ -260,7 +260,6 @@ class StarCoreBoard(
                     strings.merged.formatArg(result.level, game.score - before)
                 }
             }
-            is StarCoreGame.TapResult.Placed -> strings.placed.formatArg(result.level)
             is StarCoreGame.TapResult.Reject -> result.reason
             is StarCoreGame.TapResult.Ignored -> null
         }.also { sync() }

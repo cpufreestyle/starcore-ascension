@@ -29,7 +29,8 @@ data class GameConfig(
  *  - 合成净 -1 颗，常规补 1 颗；每 spawnCadence 次多补 spawnExtra 颗
  *  - 空格少于 antiFrustrationFreeCells 时不再压新核（反挫败）
  *  - 合成出 maxLevel 触发爆发：清掉 <= burstClearsUpTo 的核并按 lv*scorePerCleared 计分
- *  - 点空格放一颗新核，保证永远有解
+ *  - 点空格仅取消选中，不生成新核（对齐已上线 2D 版 game.js:750）
+ *  - 防死局由 spawn 之外无条件执行的 ensurePlayable 兜底；可合对判定排除满级
  */
 class StarCoreGame(
     val config: GameConfig = GameConfig(),
@@ -80,6 +81,15 @@ class StarCoreGame(
 
     fun freeIndices(): List<Int> = (cells.indices).filter { cells[it] == 0 }
 
+    /** 仅供测试：走一次常规补位路径（内部无条件调用 ensurePlayable）。 */
+    fun spawnProbe() = spawn(1)
+
+    /** 仅供测试：直接布置盘面。去掉手动放置后，构造边界场景不能再靠"点空位生成"。 */
+    fun debugPlace(index: Int, level: Int) {
+        cells[index] = level
+        if (level > maxLevel) maxLevel = level
+    }
+
     fun hasPlayablePair(): Boolean =
         cells.indices.any { i -> cells[i] != 0 && cells[i] < config.maxLevel &&
             neighbors(i).any { cells[it] == cells[i] } }
@@ -91,10 +101,10 @@ class StarCoreGame(
     fun tap(index: Int, selected: Int?): TapResult {
         if (index !in cells.indices) return TapResult.Ignored
         if (cells[index] == 0) {
-            val lv = randomLevel()
-            cells[index] = lv
-            if (lv > maxLevel) maxLevel = lv
-            return TapResult.Placed(index, lv)
+            // 与已上线 2D 版对齐（arcade/games/starcore/js/game.js:750）：
+            // 点空位只取消选中，不生成新核。防死局由 spawn 之外无条件执行的
+            // ensurePlayable() 负责。selected 是入参，由调用方维护。
+            return TapResult.Cleared
         }
         if (selected == null) return TapResult.Selected(index)
         if (selected == index) return TapResult.Cleared
@@ -148,7 +158,16 @@ class StarCoreGame(
     }
 
     private fun spawn(n: Int) {
-        if (freeIndices().size < config.antiFrustrationFreeCells) return
+        // 反挫败门控只压制「压新核」，不能连带跳过兜底：
+        // 原写法直接 return，导致空格不足时 ensurePlayable 也不执行，
+        // 出现「有空格、无可合对、又不判负」的软锁（WebXR 侧实测 free=2 复现）。
+        if (freeIndices().size >= config.antiFrustrationFreeCells) {
+            spawnInner(n)
+        }
+        ensurePlayable()
+    }
+
+    private fun spawnInner(n: Int) {
         var left = n
         while (left > 0) {
             val free = freeIndices()
@@ -159,7 +178,6 @@ class StarCoreGame(
             if (lv > maxLevel) maxLevel = lv
             left--
         }
-        ensurePlayable()
     }
 
     /** 死局保险：场上没有任何相邻同级对时，复制一颗核到它的邻格。 */
@@ -179,7 +197,6 @@ class StarCoreGame(
         object Ignored : TapResult()
         object Cleared : TapResult()
         data class Selected(val index: Int) : TapResult()
-        data class Placed(val index: Int, val level: Int) : TapResult()
         data class Reject(val reason: String) : TapResult()
         data class Merged(val index: Int, val level: Int, val burstCleared: Int = 0) : TapResult()
     }

@@ -146,7 +146,7 @@
       "everyNBurstCadence": 4,
       "everyNBurstExtra": 1,
       "antiFrustrationFreeCells": 3,
-      "note": "合成净 -1 颗，故常规补 1 颗维持稳定；每 4 次合成多补 1 颗制造递增压力；空格少于 3 时不再压新核（实测无此规则时 30 次合成即填满 25 格、最高只到 lv5）"
+      "note": "合成净 -1 颗，常规补 1 颗维持稳定；每 4 次多补 1 颗制造递增压力；空格少于 3 时只压制\"补新核\"，兜底 guaranteeMove 仍无条件执行（曾把两者一起 return 掉，导致有空格却无对可合的软锁）"
     },
     "randomLevel": {
       "weights": {
@@ -163,8 +163,16 @@
       "respawn": "min(4, clearedCount)",
       "note": "每颗被清场核得 lv * 8"
     },
-    "emptyCellTap": "点空格放置一颗新核（给玩家主动权，同时保证不会出现无对可合的死局）",
-    "gameOver": "无空格且无任何相邻同级对",
+    "emptyCellTap": {
+      "behavior": "点空格仅取消选中，不生成新核",
+      "parity": "与已上线 2D 版一致（arcade/games/starcore/js/game.js:750）",
+      "note": "MR 版曾额外允许点空格压新核，属玩法漂移，已收回；防死局不再依赖手动放置"
+    },
+    "gameOver": {
+      "behavior": "场上不存在任何可合成对（同级且未达上限）即判负",
+      "parity": "与 2D canMergeAnywhere() 对齐",
+      "note": "lv8 之间虽同级但不可互合，不得计为有解；有空格本身也不算有解，因为点空格不再放置新核"
+    },
     "persistence": {
       "storageKeyBest": "starcore3d_best",
       "namespace": "starcore3d_*"

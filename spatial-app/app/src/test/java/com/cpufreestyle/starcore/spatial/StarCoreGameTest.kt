@@ -3,6 +3,7 @@ package com.cpufreestyle.starcore.spatial
 import com.cpufreestyle.starcore.spatial.game.GameConfig
 import com.cpufreestyle.starcore.spatial.game.StarCoreGame
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -53,10 +54,11 @@ class StarCoreGameTest {
         val cfg = GameConfig(antiFrustrationFreeCells = 4, initialPairs = 1)
         val game = StarCoreGame(cfg, scripted(0.0f))
         game.reset()
-        // 把盘面填到只剩 2 个空格，使合成腾位后的空格数仍低于补位门禁阈值
-        while (game.freeIndices().size > 2) {
-            game.tap(game.freeIndices().first(), null)
-        }
+        // 用 debugPlace 铺到只剩 2 个空格。原先靠"点空位生成"填盘，
+        // 该机制已按 2D 规则收回；继续那么写 while 永不满足 —— 曾死循环，jstack 定位到本行。
+        game.board().indices.filter { game.levelAt(it) == 0 }.dropLast(2)
+            .forEach { game.debugPlace(it, 1) }
+        assertEquals(2, game.freeIndices().size)
         val freeBefore = game.freeIndices().size
         val a = game.board().indexOfFirst { it != 0 && it < cfg.maxLevel }
         val b = game.neighbors(a).firstOrNull { game.levelAt(it) == game.levelAt(a) } ?: return
@@ -89,14 +91,32 @@ class StarCoreGameTest {
     }
 
     @Test
-    fun `空格点击会放置新核`() {
+    fun `点空位只取消选中且不生成新核`() {
+        // 对齐已上线 2D 版 game.js:750。MR 版曾额外允许"点空位压新核"，属玩法漂移，已收回。
         val game = StarCoreGame(GameConfig(), scripted(0.1f))
         game.reset()
+        val occupiedBefore = game.board().count { it != 0 }
         val empty = game.board().indexOfFirst { it == 0 }
         assertNotEquals(-1, empty)
         val res = game.tap(empty, null)
-        assertTrue(res is StarCoreGame.TapResult.Placed)
-        assertNotEquals(0, game.levelAt(empty))
+        assertTrue("点空位应返回取消选中：$res", res is StarCoreGame.TapResult.Cleared)
+        assertEquals(0, game.levelAt(empty))
+        assertEquals("点空位不得改变盘面核数", occupiedBefore, game.board().count { it != 0 })
+    }
+
+    @Test
+    fun `兜底在空格不足时仍造出可合对`() {
+        // 根因回归：反挫败门控过去连 ensurePlayable 一起 return，
+        // 造成「有空格、无可合对、又不判负」的软锁
+        val cfg = GameConfig(antiFrustrationFreeCells = 4, initialPairs = 1)
+        val game = StarCoreGame(cfg, scripted(0.99f))
+        game.reset()
+        game.board().indices.forEach { game.debugPlace(it, 0) }
+        game.debugPlace(0, 3)
+        game.debugPlace(24, 5)          // 两颗不同级、互不相邻
+        assertFalse("构造前提：本应无可合对", game.hasPlayablePair())
+        game.spawnProbe()               // 走一次补位路径（内部无条件 ensurePlayable）
+        assertTrue("兜底失效：仍有空格却造不出可合对", game.hasPlayablePair())
     }
 
     @Test
@@ -105,8 +125,7 @@ class StarCoreGameTest {
         val game = StarCoreGame(cfg, scripted(0.0f))
         game.reset()
         // 直接把盘面填到只剩 2 个空格
-        val free = game.freeIndices()
-        free.drop(2).forEach { game.tap(it, null) }
+        game.freeIndices().drop(2).forEach { game.debugPlace(it, 1) }
         assertTrue(game.freeIndices().size <= cfg.antiFrustrationFreeCells + 2)
     }
 
@@ -119,11 +138,7 @@ class StarCoreGameTest {
         val a = game.board().indexOfFirst { it != 0 }
         val b = game.neighbors(a).first { game.levelAt(it) == game.levelAt(a) }
         // 把这对核都设为 2 级
-        var guard = 0
-        while ((game.levelAt(a) != 2 || game.levelAt(b) != 2) && guard++ < 50) {
-            game.tap(a, null)
-            if (game.levelAt(b) != 2) game.tap(b, null)
-        }
+        game.debugPlace(a, 2); game.debugPlace(b, 2)
         val res = game.tap(b, a)
         if (res is StarCoreGame.TapResult.Merged && res.level == cfg.maxLevel) {
             assertTrue("爆发应清除低等级核", res.burstCleared >= 0)
