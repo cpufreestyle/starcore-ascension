@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "target_score": 100.0,
+  "floor": 70.0,
+  "score": 89.85,
+  "shortfall": 10.15,
+  "status": "needs_degradation_approval",
+  "admitted": false,
+  "requires_degradation_approval": true,
+  "degraded_capabilities": [
+    "lighting.ibl",
+    "lighting.shadow",
+    "render.postprocessing",
+    "xr.session"
+  ],
+  "hard_blockers": [],
+  "low_confidence_core": [],
+  "weighted_total": 65.0,
+  "weighted_retained": 58.4,
+  "counts": {
+    "direct": 10,
+    "rebuild": 12,
+    "approximate": 3,
+    "drop": 1,
+    "block": 0
+  }
+}

@@ -402,6 +402,30 @@
         }
       ],
       "notes": "Android 侧用 SharedPreferences；共享 JSON 需一并带入"
+    },
+    {
+      "id": "asset.texture",
+      "criticality": "visual_core",
+      "confidence": "high",
+      "asset_paths": [
+        "assets/models/starcore/core-lv1/final.glb",
+        "assets/models/starcore/core-lv2/final.glb",
+        "assets/models/starcore/core-lv3/final.glb",
+        "assets/models/starcore/core-lv4/final.glb",
+        "assets/models/starcore/core-lv5/final.glb",
+        "assets/models/starcore/core-lv6/final.glb",
+        "assets/models/starcore/core-lv7/final.glb",
+        "assets/models/starcore/core-lv8-rainbow/final.glb"
+      ],
+      "evidence": [
+        {
+          "file": "webxr/index.html",
+          "line": 271,
+          "symbol": "new GLTFLoader().load(...)",
+          "reason": "8 个 GLB 各内嵌 3 张贴图（baseColor/metallicRoughness/normal），实测 textures=3"
+        }
+      ],
+      "notes": "PBR 贴图随模型一起交付，不单独引用外部图片"
     }
   ]
 }
