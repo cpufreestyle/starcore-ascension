@@ -69,6 +69,8 @@ const SPAWN_START = B.initialCores;
 const TIER_R = [0, ...SHARED.tiers.map(t => t.radius)];
 const TIER_C = [null, ...SHARED.tiers.map(t => t.color)];   // 十六进制串，按等级索引
 const TIER_E = [0, ...SHARED.tiers.map(t => t.emissiveIntensity ?? 1)];
+// lv8 材质引用（用于彩虹流转）。必须声明在 normalize() 首次被调用之前，否则 const 会踩 TDZ。
+const rainbowMats = [];
 const MODELS = [null, ...SHARED.tiers.map(t => '../' + t.asset)];
 
 /* ============================ 渲染器 / 场景 ============================ */
@@ -396,6 +398,7 @@ function normalize(src, lv) {
         if (!m || !('emissive' in m)) continue;
         m.emissive = new THREE.Color(TIER_C[lv]);
         m.emissiveIntensity = TIER_E[lv] * EMIS_MUL;
+        if (lv === MAX_LV) rainbowMats.push(m);
       }
     }
   });
@@ -648,6 +651,12 @@ function reset() {
   for (let i = 0; i < board.length; i++) remove(i);
   score = 0; merges = 0; maxLv = 1; selected = -1; over = false;
   selRing.visible = false;
+  beam.visible = false;      // 否则重开后光柱会滞留在这之前的选中格上
+  aimDot.visible = false;
+  hideHints();
+  for (const r of rings) { r.life = 0; r.m.visible = false; }
+  for (let i = 0; i < BURST_N; i++) { bLife[i] = 0; bPos[i * 3 + 1] = -999; }
+  burstPts.visible = false;
   seedPairs(SPAWN_START / 2);
   syncHud();
   toast('新的一局');
@@ -701,6 +710,26 @@ function burst(atIdx) {
 }
 
 /* ============================ 交互 ============================ */
+// 选中态统一入口：selRing / beam / 可合成提示必须同步，
+// 否则会出现"环关了但光柱还悬着"这类残留（reset 里已经踩过一次）
+function clearSelection() {
+  selected = -1;
+  selRing.visible = false;
+  beam.visible = false;
+  hideHints();
+}
+function showSelection(idx) {
+  selected = idx;
+  const { x, z } = cellPos(idx);
+  const hex = TIER_C[board[idx]] || '#9fd8ff';
+  selRing.position.set(x, 0.12, z);
+  selRing.visible = true;
+  beam.position.set(x, 0.75, z);
+  beam.material.color.set(hex);
+  beam.visible = true;
+  showHints(idx);
+}
+
 function tap(idx) {
   if (over) return;
   if (!board[idx]) {                  // 点空格：放一颗新核（给玩家一点主动权）
@@ -710,21 +739,16 @@ function tap(idx) {
     return;
   }
   if (selected === -1) {
-    selected = idx;
     const { x, z } = cellPos(idx);
-    selRing.position.set(x, 0.12, z);
-    selRing.visible = true;
-    beam.position.set(x, 0.75, z);
-    beam.material.color.set(TIER_C[board[idx]] || 0x9fd8ff);
-    beam.visible = true;
     emitBurst(x, PICK_Y, z, TIER_C[board[idx]] || '#9fd8ff', 10, 0.7);
+    showSelection(idx);
     return;
   }
-  if (selected === idx) { selected = -1; selRing.visible = false; beam.visible = false; return; }
+  if (selected === idx) { clearSelection(); return; }
 
   const a = selected, b = idx;
   const canMerge = board[a] === board[b] && neighbors(a).includes(b) && board[a] < MAX_LV;
-  selRing.visible = false; selected = -1; beam.visible = false;
+  clearSelection();
 
   if (!canMerge) {
     if (board[a] === board[b] && !neighbors(a).includes(b)) toast('要相邻才能合成');
@@ -742,6 +766,7 @@ function tap(idx) {
     const { x, z } = cellPos(b);
     emitBurst(x, PICK_Y, z, TIER_C[lv], 22 + lv * 6, 1.1 + lv * 0.14);
     emitRing(x, z, TIER_C[lv], 1.5 + lv * 0.18, 2.6);
+    emitPop(`+${lv * RULES.merge.scorePerMerge}`, x, 0.62, z, TIER_C[lv]);
   }
   score += lv * RULES.merge.scorePerMerge;
   merges += 1;
@@ -1026,6 +1051,79 @@ aimDot.scale.setScalar(0.16);
 aimDot.visible = false;
 boardRoot.add(aimDot);
 
+/* --- 可合成邻格提示：选中后把"能合的那几颗"点亮，玩法可读性直接翻倍 --- */
+const HINT_N = 4;
+const hints = [];
+for (let i = 0; i < HINT_N; i++) {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: dotTex, transparent: true, opacity: 0.55,
+    blending: THREE.AdditiveBlending, depthWrite: false,
+  }));
+  s.scale.setScalar(0.42);
+  s.visible = false;
+  s.renderOrder = 4;
+  boardRoot.add(s);
+  hints.push(s);
+}
+function showHints(idx) {
+  const lv = board[idx];
+  let k = 0;
+  if (lv && lv < MAX_LV) {
+    for (const j of neighbors(idx)) {
+      if (board[j] !== lv || k >= HINT_N) continue;
+      const { x, z } = cellPos(j);
+      hints[k].position.set(x, PICK_Y, z);
+      hints[k].material.color.set(TIER_C[lv] || 0xffffff);
+      hints[k].visible = true;
+      k++;
+    }
+  }
+  for (; k < HINT_N; k++) hints[k].visible = false;
+}
+function hideHints() { for (const h of hints) h.visible = false; }
+
+/* --- 飘分数字：小尺寸画布纹理按「文本+颜色」缓存复用，池只有 8 个精灵 --- */
+const popTexCache = new Map();
+function popTex(text, hex) {
+  const key = text + hex;
+  let t = popTexCache.get(key);
+  if (t) return t;
+  const c = document.createElement('canvas');
+  c.width = 192; c.height = 96;
+  const g = c.getContext('2d');
+  g.font = '700 62px -apple-system, "PingFang SC", sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.shadowColor = 'rgba(0,0,0,.75)'; g.shadowBlur = 12;
+  g.fillStyle = hex;
+  g.fillText(text, 96, 50);
+  t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  popTexCache.set(key, t);
+  return t;
+}
+const POP_N = 8;
+const pops = [];
+for (let i = 0; i < POP_N; i++) {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({
+    transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false,
+  }));
+  s.scale.set(0.5, 0.25, 1);
+  s.visible = false;
+  s.renderOrder = 9;
+  boardRoot.add(s);
+  pops.push({ s, life: 0 });
+}
+function emitPop(text, x, y, z, hex) {
+  const slot = pops.find((p) => p.life <= 0) || pops[0];
+  slot.s.material.map = popTex(text, hex);
+  slot.s.material.needsUpdate = true;
+  slot.s.position.set(x, y, z);
+  slot.s.material.opacity = 1;
+  slot.s.visible = true;
+  slot.life = 1;
+}
+
 function fxUpdate(dt, t) {
   // 星空缓转
   stars.rotation.y += dt * 0.012;
@@ -1075,6 +1173,24 @@ function fxUpdate(dt, t) {
     r.m.material.opacity = r.life * 0.85;
     if (r.life === 0) r.m.visible = false;
   }
+
+  // 可合成提示呼吸
+  if (hints[0].visible || hints[1].visible || hints[2].visible || hints[3].visible) {
+    const k = 0.42 + Math.sin((t || 0) * 0.005) * 0.07;
+    const o = 0.4 + Math.sin((t || 0) * 0.005) * 0.16;
+    for (const h of hints) { if (!h.visible) continue; h.scale.setScalar(k); h.material.opacity = o; }
+  }
+
+  // 飘分：上升 + 淡出
+  for (const p of pops) {
+    if (p.life <= 0) continue;
+    p.life = Math.max(0, p.life - dt * 1.25);
+    p.s.position.y += dt * 0.5;
+    p.s.material.opacity = p.life;
+    const g = 1 + (1 - p.life) * 0.35;
+    p.s.scale.set(0.5 * g, 0.25 * g, 1);
+    if (p.life === 0) p.s.visible = false;
+  }
 }
 /* ============================ 主循环 ============================ */
 let orbit = 0;
@@ -1097,6 +1213,16 @@ renderer.setAnimationLoop((t) => {
   }
   if (selRing.visible) selRing.rotation.z += dt * 1.5;
   fxUpdate(dt, t);
+  // lv8 彩虹核：自发光色相缓转 + 亮度呼吸。材质按级共享，所以一次循环
+  // 就能让场上所有 lv8 同步流转（也避免逐网格找材质）。
+  if (rainbowMats.length) {
+    const h = ((t || 0) * 0.00012) % 1;
+    const pulse = 0.85 + Math.sin((t || 0) * 0.003) * 0.25;
+    for (const m of rainbowMats) {
+      m.emissive.setHSL(h, 0.85, 0.55);
+      m.emissiveIntensity = pulse * EMIS_MUL;
+    }
+  }
   // 透视模式下不能挂星空（现实世界里凭空出现星星）；VR/桌面保留
   stars.visible = xrState.mode !== 'ar';
   if (beam.visible) {
@@ -1209,6 +1335,8 @@ toast('点击相邻同级星核合成');
 if (new URLSearchParams(location.search).get('debug')) {
   window.__sc = {
     boardRoot, camera, cellPos, tap, renderer, scene,
+    hintCount: () => hints.filter((h) => h.visible).length,
+    popCount: () => pops.filter((p) => p.life > 0).length,
     board: () => board.slice(),
     stats: () => ({ score, merges, maxLv, over }),
     screenPos(idx) {
