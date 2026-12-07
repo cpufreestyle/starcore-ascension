@@ -29,3 +29,6 @@ dist/
 
 # pico-cli 生成的 Agent 工具与技能，可用 `pico-cli project configure --platform spatial --yes` 重新生成
 spatial-app/.agents/
+
+# Pages 发布暂存目录（站点内容的副本，非源码，勿入库）
+pages/

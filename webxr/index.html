@@ -38,8 +38,8 @@
 
 <script type="importmap">
 { "imports": {
-  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
-  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  "three": "./vendor/three/build/three.module.js",
+  "three/addons/": "./vendor/three/examples/jsm/"
 }}
 </script>
 <script type="module">
@@ -102,6 +102,11 @@ async function enterXR(mode) {
     xrGroup.visible = false;                     // 等 hit-test 命中桌面再摆出来
     xrState.viewerSpace = await session.requestReferenceSpace('viewer');
     xrState.hitTestSource = await session.requestHitTestSource({ space: xrState.viewerSpace });
+    // Meta Quest Browser 的 plane-detection 需要先发起 room capture 才会有数据，
+    // 其它运行时没有这个 API，所以只在存在时调用并忽略失败。
+    if (typeof session.initiateRoomCapture === 'function') {
+      session.initiateRoomCapture().catch(() => {});
+    }
   }
   session.addEventListener('end', () => {
     xrState.mode = null; xrState.placed = false;
@@ -123,7 +128,9 @@ function buildXrButtons() {
     const b = document.createElement('button');
     b.textContent = label;
     b.disabled = !enabled;
-    b.style.cssText = 'padding:10px 16px;border-radius:22px;border:1px solid rgba(140,180,240,.4);background:rgba(16,24,44,.85);color:#eaf2ff;font-size:14px;cursor:pointer';
+    // Quest 的 2D 页面里注视不会触发 :hover/pointer 事件，只能点可聚焦元素，
+    // 且 Meta 要求点击目标不小于 56 CSS px，否则头显里点不动。
+    b.style.cssText = 'min-height:56px;min-width:56px;padding:16px 22px;border-radius:28px;border:1px solid rgba(140,180,240,.4);background:rgba(16,24,44,.85);color:#eaf2ff;font-size:18px;cursor:pointer';
     if (!enabled) b.style.opacity = '.4';
     b.onclick = () => enterXR(mode);
     bar.appendChild(b);
@@ -326,6 +333,9 @@ const hudCanvas = document.createElement('canvas');
 hudCanvas.width = 1024; hudCanvas.height = 256;
 const hudCtx = hudCanvas.getContext('2d');
 const hudTex = new THREE.CanvasTexture(hudCanvas);
+let hudMsg = '';                    // 3D HUD 状态行文本
+let hudMsgColor = '#9fd8ff';
+let hudMsgTimer = 0;
 hudTex.colorSpace = THREE.SRGBColorSpace;
 const hudPanel = new THREE.Mesh(
   new THREE.PlaneGeometry(2.6, 0.65),
@@ -346,10 +356,16 @@ function drawHud() {
   cells.forEach(([k, v], i) => {
     const x = 128 + i * 256;
     c.fillStyle = '#8fa6cc'; c.font = '300 30px -apple-system, "PingFang SC", sans-serif';
-    c.fillText(k, x, 92);
-    c.fillStyle = '#eaf2ff'; c.font = '600 62px -apple-system, "PingFang SC", sans-serif';
-    c.fillText(String(v), x, 178);
+    c.fillText(k, x, 82);
+    c.fillStyle = '#eaf2ff'; c.font = '600 56px -apple-system, "PingFang SC", sans-serif';
+    c.fillText(String(v), x, 158);
   });
+  // 状态行：PICO 与 Meta Quest Browser 都未实现 DOM Overlay，
+  // 沉浸式会话里 HTML #toast 不可见，提示必须画进这张 3D 面板。
+  if (hudMsg) {
+    c.fillStyle = hudMsgColor; c.font = '500 34px -apple-system, "PingFang SC", sans-serif';
+    c.fillText(hudMsg, hudCanvas.width / 2, 226);
+  }
   hudTex.needsUpdate = true;
 }
 
@@ -370,12 +386,18 @@ function syncHud() {
   $('merges').textContent = merges;
 }
 let toastTimer = 0;
-function toast(msg) {
+function toast(msg, color) {
   const t = $('toast');
   t.textContent = msg;
   t.style.opacity = '1';
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { t.style.opacity = '0'; }, 1600);
+  // 同步镜像到 3D HUD：没有 DOM Overlay 的头显（PICO / Quest）只能看到这一份
+  hudMsg = msg;
+  hudMsgColor = color || (msg.includes('失败') || msg.includes('无法') || msg.includes('不相邻') || msg.includes('不同') ? '#ffb4a8' : '#9fd8ff');
+  drawHud();
+  clearTimeout(hudMsgTimer);
+  hudMsgTimer = setTimeout(() => { hudMsg = ''; drawHud(); }, 2600);
 }
 
 function place(idx, lv) {
@@ -584,7 +606,9 @@ for (let i = 0; i < 2; i++) {
   c.add(line);
   scene.add(c);
   const grip = renderer.xr.getControllerGrip(i);
-  grip.add(ctrlFactory.createControllerModel(grip));
+  // 握持模型要联网取 @webxr-input-profiles 资源包；取不到时静默降级，
+  // 射线与 select 不依赖它（Quest / 无外网环境下仍可正常操作）
+  try { grip.add(ctrlFactory.createControllerModel(grip)); } catch (e) { /* 无手柄模型 */ }
   scene.add(grip);
 }
 function placeBoardAtReticle() {
@@ -712,6 +736,17 @@ if (new URLSearchParams(location.search).get('debug')) {
       return hit ? idxFromPoint(boardRoot.worldToLocal(hit.point.clone())) : -1;
     },
     TIER_R,
+    // HUD 状态行读回：无头显时也能验证提示确实画进了 3D 面板
+    //（PICO / Quest 没有 DOM Overlay，只能靠这一份）
+    hudDraw(msg) {
+      hudMsg = msg || '';
+      hudMsgColor = '#9fd8ff';
+      drawHud();
+      const d = hudCtx.getImageData(0, 196, hudCanvas.width, 56).data;
+      let ink = 0;
+      for (let i = 3; i < d.length; i += 4) ink += d[i];
+      return { ink, msg: hudMsg };
+    },
   };
 }
 </script>
