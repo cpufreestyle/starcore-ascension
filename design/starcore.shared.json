@@ -1,0 +1,226 @@
+{
+  "$comment": "合成星核 · 星核升维 —— 引擎无关的唯一数值真源。WebXR 原型直接加载本文件；Unity Spatial / Kotlin Spatial 移植时读同一份。所有 tris/verts/size/md5 均为对 GLB 的实测值，不是估算。",
+  "meta": {
+    "project": "StarCore Ascension",
+    "cnName": "星核升维",
+    "sourcePrototype": "webxr/index.html",
+    "events": [
+      "Tripothon S1.5 Chapter Zero（提交期 2027-01-01 至 01-31）",
+      "PICO Space Program 2026（提交截止 2026-12-19 09:00）"
+    ],
+    "team": "TeamSpark",
+    "updatedAt": "2026-12-07"
+  },
+  "board": {
+    "grid": 5,
+    "cellSize": 1.2,
+    "maxLevel": 8,
+    "initialCores": 8,
+    "pickPlaneHeight": 0.42,
+    "arWorldScale": 0.16,
+    "arScaleNote": "棋盘 6.5 单位 × 0.16 ≈ 1.04 m，适配真实桌面"
+  },
+  "tiers": [
+    {
+      "lv": 1,
+      "id": "core-lv1",
+      "radius": 0.3,
+      "color": "#5b8def",
+      "emissiveIntensity": 0.28,
+      "silhouette": "实心裸晶块（无环、无悬浮件、无外壳）",
+      "asset": "assets/models/starcore/core-lv1/final.glb",
+      "tris": 1098,
+      "verts": 682,
+      "textures": 3,
+      "sizeKB": 1433,
+      "md5": "fcd3ccced478"
+    },
+    {
+      "lv": 2,
+      "id": "core-lv2",
+      "radius": 0.34,
+      "color": "#4fd1c5",
+      "emissiveIntensity": 0.38,
+      "silhouette": "破壳凹杯 + 内部长出晶簇（凹面容器，非闭合球）",
+      "asset": "assets/models/starcore/core-lv2/final.glb",
+      "tris": 1544,
+      "verts": 1240,
+      "textures": 3,
+      "sizeKB": 2374,
+      "md5": "d1b59ba45e29"
+    },
+    {
+      "lv": 3,
+      "id": "core-lv3",
+      "radius": 0.38,
+      "color": "#68d391",
+      "emissiveIntensity": 0.48,
+      "silhouette": "双半球外壳张开分离，露出内核",
+      "asset": "assets/models/starcore/core-lv3/final.glb",
+      "tris": 1786,
+      "verts": 1158,
+      "textures": 3,
+      "sizeKB": 1124,
+      "md5": "a5f64d72ba3a"
+    },
+    {
+      "lv": 4,
+      "id": "core-lv4",
+      "radius": 0.43,
+      "color": "#f6e05e",
+      "emissiveIntensity": 0.58,
+      "silhouette": "球体 + 四爪托座（宽底稳定，无悬浮环）",
+      "asset": "assets/models/starcore/core-lv4/final.glb",
+      "tris": 2061,
+      "verts": 1413,
+      "textures": 3,
+      "sizeKB": 2104,
+      "md5": "f9999c71a6f2"
+    },
+    {
+      "lv": 5,
+      "id": "core-lv5",
+      "radius": 0.48,
+      "color": "#f6ad55",
+      "emissiveIntensity": 0.68,
+      "silhouette": "粗骨架笼包裹实心球（球面可见）",
+      "asset": "assets/models/starcore/core-lv5/final.glb",
+      "tris": 2788,
+      "verts": 2168,
+      "textures": 3,
+      "sizeKB": 2124,
+      "md5": "1a376fbb167a"
+    },
+    {
+      "lv": 6,
+      "id": "core-lv6",
+      "radius": 0.53,
+      "color": "#fc8181",
+      "emissiveIntensity": 0.78,
+      "silhouette": "三个互不接触的独立细环 + 中心悬浮立方（无球面）",
+      "asset": "assets/models/starcore/core-lv6/final.glb",
+      "tris": 3242,
+      "verts": 2431,
+      "textures": 3,
+      "sizeKB": 1071,
+      "md5": "8395b3fa9170"
+    },
+    {
+      "lv": 7,
+      "id": "core-lv7",
+      "radius": 0.58,
+      "color": "#b794f4",
+      "emissiveIntensity": 0.88,
+      "silhouette": "菱形尖晶 + 金色冠冕 + 三颗卫星球在支臂上",
+      "asset": "assets/models/starcore/core-lv7/final.glb",
+      "tris": 3508,
+      "verts": 2208,
+      "textures": 3,
+      "sizeKB": 1973,
+      "md5": "a8915f8c5eaa"
+    },
+    {
+      "lv": 8,
+      "id": "core-lv8-rainbow",
+      "radius": 0.64,
+      "color": "#f687b3",
+      "emissiveIntensity": 0.98,
+      "silhouette": "锐角棱镜多面体 + 两片交叉光轮（非球体）",
+      "asset": "assets/models/starcore/core-lv8-rainbow/final.glb",
+      "tris": 3436,
+      "verts": 2419,
+      "textures": 3,
+      "sizeKB": 1830,
+      "md5": "505fe5330a42"
+    }
+  ],
+  "rules": {
+    "merge": {
+      "requires": "两颗星核等级相同且在上下左右四邻接关系内",
+      "result": "在目标格生成 lv+1，来源格清空",
+      "scorePerMerge": 10,
+      "note": "score += lv * 10"
+    },
+    "spawn": {
+      "afterMergeBase": 1,
+      "everyNBurstCadence": 4,
+      "everyNBurstExtra": 1,
+      "antiFrustrationFreeCells": 3,
+      "note": "合成净 -1 颗，故常规补 1 颗维持稳定；每 4 次合成多补 1 颗制造递增压力；空格少于 3 时不再压新核（实测无此规则时 30 次合成即填满 25 格、最高只到 lv5）"
+    },
+    "randomLevel": {
+      "weights": {
+        "1": 0.62,
+        "2": 0.26,
+        "3to4": 0.12
+      },
+      "cap": 4
+    },
+    "rainbowBurst": {
+      "trigger": "合成出 lv8",
+      "clearsLevelsUpTo": 4,
+      "scorePerCleared": 8,
+      "respawn": "min(4, clearedCount)",
+      "note": "每颗被清场核得 lv * 8"
+    },
+    "emptyCellTap": "点空格放置一颗新核（给玩家主动权，同时保证不会出现无对可合的死局）",
+    "gameOver": "无空格且无任何相邻同级对",
+    "persistence": {
+      "storageKeyBest": "starcore3d_best",
+      "namespace": "starcore3d_*"
+    }
+  },
+  "render": {
+    "toneMapping": "ACESFilmic",
+    "exposure": 1.05,
+    "environment": "RoomEnvironment（PBR 必需，否则金属/清漆发灰）",
+    "shadow": "PCF Soft, 1024 map",
+    "bloom": {
+      "strength": 0.42,
+      "radius": 0.45,
+      "threshold": 0.92,
+      "note": "保守值；曾试 0.85/0.80 导致高等级核过曝成白团并糊掉剪影"
+    },
+    "xrNote": "XR 会话内不走 EffectComposer（直接 renderer.render）；AR 下 scene.background 必须为 null 才有透视",
+    "perfBudget": "满屏 25 颗最坏约 6.1 万三角面；单核 ≤3.5k 面，适配移动端与 PICO"
+  },
+  "spatialWindows": {
+    "$comment": "PICO Space Program 评分「交互体验 15 分」明写：这是一款真正的空间应用，多窗口是基本要求",
+    "required": [
+      {
+        "name": "Stage",
+        "content": "5×5 棋盘 + 星核 3D 内容",
+        "space": "锚定在真实桌面（hit-test + anchor）"
+      },
+      {
+        "name": "ScorePanel",
+        "content": "分数 / 最高 / 最高等级 / 合成次数",
+        "space": "跟随棋盘上方，3D 面板（DOM Overlay 在 PICO 不支持）"
+      },
+      {
+        "name": "Guide",
+        "content": "玩法说明 + 进化链图鉴（8 级缩略）",
+        "space": "独立 2D 窗口，可被用户移动到别处"
+      },
+      {
+        "name": "Result",
+        "content": "本局结算 + 下一步目标",
+        "space": "独立 2D 窗口，游戏结束时弹出"
+      }
+    ]
+  },
+  "interaction": {
+    "desktop": "鼠标点击选中 → 点击相邻同级合成",
+    "vr": "手柄射线 + trigger；未放置棋盘时 trigger 用于放置",
+    "mr": "hit-test reticle 跟随真实平面 → trigger 放置并创建 anchor；此后射线与桌面模式共用同一套格子拾取",
+    "picking": "单一隐形平面 + 坐标归格（round(x/cell), round(z/cell)）。禁止用每格独立高盒子：实测 1.6 高盒子的顶面会在屏幕上盖住远处格子中心，导致射线恒偏向近一排（idx 8→13→18→22）",
+    "seatModel": "按 GLB 自身包围盒归一化到 tier radius，pivot 对齐几何中心 → 贴槽、缩放、自转都以中心为准"
+  },
+  "assetProvenance": {
+    "generator": "Tripo API v3（25,000 API Credits，TRIPOTHON S1.5 报名发放）",
+    "recipe": "route B：text_to_image(seedream_v5, 5 积分) → image_to_model(H3.1 标准贴图, 30 积分) → mesh/decimate(v3.0 + smart_uv, 35 积分)",
+    "whyRouteB": "A/B 实测：参考图先行让『结构类别』可控，是解决『剪影碎、套娃放大』的唯一有效手段",
+    "ledger": "assets/models/starcore/tripo.lock.json（task_id + 积分消耗，可作 Tripo 用量证明）",
+    "spend": "本管线累计 1,725 积分（$17.25），余额 23,235"
+  }
+}

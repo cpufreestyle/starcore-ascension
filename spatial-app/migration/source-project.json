@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "source_root": "/Users/a1-6/AI Shared/repo/gamejam-2027",
+  "language": "javascript",
+  "three_version": "0.170.0",
+  "build_tool": "none",
+  "entrypoints": [
+    "webxr/index.html"
+  ],
+  "source_globs": [
+    "webxr/**/*.html"
+  ],
+  "asset_roots": [
+    "assets/models/starcore",
+    "design"
+  ],
+  "framework": "native-three",
+  "dependencies": {
+    "three": "0.170.0 (importmap CDN)"
+  }
+}

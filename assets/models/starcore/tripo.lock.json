@@ -1,0 +1,310 @@
+{
+  "game": "starcore",
+  "items": {
+    "core-lv3": {
+      "candidates": [
+        {
+          "task_id": "789d5b3c-aeed-4d81-a9a4-f744c5e2228b",
+          "glb": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv3/cand-1.glb",
+          "png": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv3/cand-1.png",
+          "credits": 20
+        },
+        {
+          "task_id": "49a28906-846d-463c-990a-cf5b92048ea4",
+          "glb": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv3/cand-2.glb",
+          "png": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv3/cand-2.png",
+          "credits": 20
+        },
+        {
+          "task_id": "bf7e43bc-76dd-4913-b0bd-97b5c2f4d184",
+          "glb": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv3/cand-3.glb",
+          "png": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv3/cand-3.png",
+          "credits": 20
+        },
+        {
+          "task_id": "e3f0212a-6c60-4573-8c70-411a73418abe",
+          "glb": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv3/cand-4.glb",
+          "png": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv3/cand-4.png",
+          "credits": 35,
+          "route": "B"
+        },
+        {
+          "task_id": "f82bed59-00fa-48ad-a081-c105cd487682",
+          "glb": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv3/cand-5.glb",
+          "png": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv3/cand-5.png",
+          "credits": 35,
+          "route": "B"
+        }
+      ],
+      "chosen": 4,
+      "decimateTask": "b79227a9-53f6-4d93-a31f-51a7f28c3dcb"
+    },
+    "core-lv1": {
+      "candidates": [
+        {
+          "task_id": "9327df09-dfe8-425b-b488-fee81687edfa",
+          "glb": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv1/cand-1.glb",
+          "png": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv1/cand-1.png",
+          "credits": 35,
+          "route": "B"
+        },
+        {
+          "task_id": "655fbe7c-4ae9-4ac3-a3f6-f26ea764fe60",
+          "glb": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv1/cand-2.glb",
+          "png": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv1/cand-2.png",
+          "credits": 35,
+          "route": "B"
+        },
+        {
+          "task_id": "76e18a79-d30d-4916-87e1-50bbe1345a12",
+          "glb": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv1/cand-3.glb",
+          "png": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv1/cand-3.png",
+          "credits": 35,
+          "route": "B"
+        },
+        {
+          "task_id": "4d2c8409-a19b-4116-91d8-6154058543d8",
+          "glb": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv1/cand-4.glb",
+          "png": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv1/cand-4.png",
+          "credits": 35,
+          "route": "B"
+        }
+      ],
+      "chosen": 3,
+      "decimateTask": "ac80824e-5c80-413e-bfae-161d07c39602"
+    },
+    "core-lv4": {
+      "candidates": [
+        {
+          "task_id": "6d0294bf-7b87-4ea5-a726-3faa5fbc3f01",
+          "glb": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv4/cand-1.glb",
+          "png": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv4/cand-1.png",
+          "credits": 35,
+          "route": "B"
+        },
+        {
+          "task_id": "3b875ad3-1c2e-472e-acc6-0a63abaca4f6",
+          "glb": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv4/cand-2.glb",
+          "png": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv4/cand-2.png",
+          "credits": 35,
+          "route": "B"
+        },
+        {
+          "task_id": "ca90a356-2ec6-4320-a75b-8c9622dacb74",
+          "glb": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv4/cand-3.glb",
+          "png": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv4/cand-3.png",
+          "credits": 35,
+          "route": "B"
+        },
+        {
+          "task_id": "ab32bd00-6b10-45dd-bf4a-d4f60e17221a",
+          "glb": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv4/cand-4.glb",
+          "png": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv4/cand-4.png",
+          "credits": 35,
+          "route": "B"
+        }
+      ],
+      "chosen": 3,
+      "decimateTask": "6e64efbc-e29d-4e65-98ee-cdfa72ab2082"
+    },
+    "core-lv8-rainbow": {
+      "candidates": [
+        {
+          "task_id": "7e5335dc-48dc-43bc-b73c-4ce0506fb74b",
+          "glb": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv8-rainbow/cand-1.glb",
+          "png": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv8-rainbow/cand-1.png",
+          "credits": 35,
+          "route": "B"
+        },
+        {
+          "task_id": "7745e4a5-46c5-4a60-a0ea-1e6e967f8f40",
+          "glb": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv8-rainbow/cand-2.glb",
+          "png": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv8-rainbow/cand-2.png",
+          "credits": 35,
+          "route": "B"
+        },
+        {
+          "task_id": "f68a9e52-af03-4a66-ac9c-e9e44a3a7ef6",
+          "glb": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv8-rainbow/cand-3.glb",
+          "png": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv8-rainbow/cand-3.png",
+          "credits": 35,
+          "route": "B"
+        },
+        {
+          "task_id": "d76083fd-4a4d-4d68-b6e9-30afdc7181a9",
+          "glb": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv8-rainbow/cand-4.glb",
+          "png": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv8-rainbow/cand-4.png",
+          "credits": 35,
+          "route": "B"
+        }
+      ],
+      "chosen": 3,
+      "decimateTask": "b840f467-2ca7-4d44-84c7-d1771a9c8a41"
+    },
+    "core-lv2": {
+      "candidates": [
+        {
+          "task_id": "d5d23c4d-ed4f-46dc-95f9-b669e136b260",
+          "glb": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv2/cand-1.glb",
+          "png": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv2/cand-1.png",
+          "credits": 35,
+          "route": "B"
+        },
+        {
+          "task_id": "b1b32202-1195-44bd-9c0b-892e4e83f396",
+          "glb": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv2/cand-2.glb",
+          "png": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv2/cand-2.png",
+          "credits": 35,
+          "route": "B"
+        },
+        {
+          "task_id": "041277e2-31e0-41ad-bb55-40a492c418d8",
+          "glb": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv2/cand-3.glb",
+          "png": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv2/cand-3.png",
+          "credits": 35,
+          "route": "B"
+        },
+        {
+          "task_id": "097dd2ec-3fee-4a1d-b142-078e4c2cbb12",
+          "glb": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv2/cand-4.glb",
+          "png": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv2/cand-4.png",
+          "credits": 35,
+          "route": "B"
+        }
+      ],
+      "chosen": 3,
+      "decimateTask": "39f475d0-1cc9-41c2-9d9c-868204f51c8d",
+      "decimateFrom": "097dd2ec-3fee-4a1d-b142-078e4c2cbb12"
+    },
+    "core-lv5": {
+      "candidates": [
+        {
+          "task_id": "2da36bbd-7ce3-486b-9d69-19366ebf7dd6",
+          "glb": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv5/cand-1.glb",
+          "png": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv5/cand-1.png",
+          "credits": 35,
+          "route": "B"
+        },
+        {
+          "task_id": "3a98636a-5399-4339-8624-f52d50ec2f33",
+          "glb": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv5/cand-2.glb",
+          "png": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv5/cand-2.png",
+          "credits": 35,
+          "route": "B"
+        }
+      ],
+      "chosen": 0,
+      "decimateTask": "7f0a28ad-8761-41a7-9bb7-4143641d4b7b"
+    },
+    "core-lv6": {
+      "candidates": [
+        {
+          "task_id": "af95a06e-49af-4277-a086-13226ca5ef19",
+          "glb": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv6/cand-1.glb",
+          "png": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv6/cand-1.png",
+          "credits": 35,
+          "route": "B"
+        },
+        {
+          "task_id": "a0417a23-84db-4381-94f5-eac8246a7bdc",
+          "glb": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv6/cand-2.glb",
+          "png": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv6/cand-2.png",
+          "credits": 35,
+          "route": "B"
+        },
+        {
+          "task_id": "371594dc-1090-4ae2-b78f-80de4d3ef0f3",
+          "glb": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv6/cand-3.glb",
+          "png": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv6/cand-3.png",
+          "credits": 35,
+          "route": "B"
+        }
+      ],
+      "chosen": 2,
+      "decimateTask": "d1cd0c15-8ad6-4eed-9cf5-4fb5e1d739df",
+      "decimateFrom": "371594dc-1090-4ae2-b78f-80de4d3ef0f3",
+      "final": {
+        "task_id": "d1cd0c15-8ad6-4eed-9cf5-4fb5e1d739df",
+        "path": "assets/models/starcore/core-lv6/final.glb",
+        "from": "371594dc-1090-4ae2-b78f-80de4d3ef0f3"
+      }
+    },
+    "core-lv7": {
+      "candidates": [
+        {
+          "task_id": "38d0f289-b201-49e5-a25f-7627f5c296d1",
+          "glb": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv7/cand-1.glb",
+          "png": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv7/cand-1.png",
+          "credits": 35,
+          "route": "B"
+        },
+        {
+          "task_id": "e4d5aebd-f614-47a2-b381-caddd182769a",
+          "glb": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv7/cand-2.glb",
+          "png": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv7/cand-2.png",
+          "credits": 35,
+          "route": "B"
+        },
+        {
+          "task_id": "c824ce11-a28b-4af5-b4ca-355f62d59ad7",
+          "glb": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv7/cand-3.glb",
+          "png": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv7/cand-3.png",
+          "credits": 35,
+          "route": "B"
+        },
+        {
+          "task_id": "68114442-403f-4d20-a4d3-6df63d2b923d",
+          "glb": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv7/cand-4.glb",
+          "png": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/core-lv7/cand-4.png",
+          "credits": 35,
+          "route": "B"
+        }
+      ],
+      "chosen": 2,
+      "decimateTask": "e6638196-0382-4776-a3f9-af12663bf6ad",
+      "decimateFrom": "c824ce11-a28b-4af5-b4ca-355f62d59ad7",
+      "final": {
+        "task_id": "e6638196-0382-4776-a3f9-af12663bf6ad",
+        "path": "assets/models/starcore/core-lv7/final.glb",
+        "from": "c824ce11-a28b-4af5-b4ca-355f62d59ad7"
+      }
+    },
+    "board-tile": {
+      "candidates": [
+        {
+          "task_id": "2a811192-81e8-4097-8fb1-5192558c4ebc",
+          "glb": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/board-tile/cand-1.glb",
+          "png": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/board-tile/cand-1.png",
+          "credits": 20,
+          "route": "A"
+        },
+        {
+          "task_id": "7624656c-f074-49bb-9bbc-9e4aae311695",
+          "glb": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/board-tile/cand-2.glb",
+          "png": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/board-tile/cand-2.png",
+          "credits": 20,
+          "route": "A"
+        }
+      ]
+    },
+    "fx-burst": {
+      "candidates": [
+        {
+          "task_id": "64c22c27-221c-4971-86c0-0bf068cd1a3f",
+          "glb": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/fx-burst/cand-1.glb",
+          "png": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/fx-burst/cand-1.png",
+          "credits": 20,
+          "route": "A"
+        },
+        {
+          "task_id": "31d30b3a-2c24-4150-abc0-9dd7a2d76802",
+          "glb": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/fx-burst/cand-2.glb",
+          "png": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/starcore/fx-burst/cand-2.png",
+          "credits": 20,
+          "route": "A"
+        }
+      ]
+    }
+  },
+  "spent": 1575
+}

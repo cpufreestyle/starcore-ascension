@@ -1,0 +1,41 @@
+{
+  "agentHosts": {
+    "codex": {
+      "platform": "spatial",
+      "pluginName": "pico-spatial-agentic-tools",
+      "pluginVersion": "1.0.0",
+      "pluginSource": {
+        "kind": "release",
+        "distribution": "public"
+      },
+      "sourcePath": "/Users/a1-6/.pico-cli/cache/PICO-Intelligent-Plugins",
+      "resources": {
+        "skills": [
+          "pico-spatial-app-designer",
+          "porting-android-app",
+          "scene-inspector",
+          "spatial-accessibility",
+          "spatial-app-dev-workflow",
+          "spatial-app-onboarding",
+          "spatial-app-performance-analysis",
+          "spatial-app-performance-workflow",
+          "spatial-bundle-scene-reader",
+          "spatial-design-to-app",
+          "spatial-editor",
+          "spatial-quality-review",
+          "spatial-sdk-guideline",
+          "spatial-sdk-scene-builder",
+          "spatial-sdk-update",
+          "spatialml",
+          "spatialml-debugging",
+          "threejs-to-spatial"
+        ],
+        "mcpServers": []
+      }
+    }
+  },
+  "operationToken": "1490ec18-a33a-41fc-9b55-a2ae84316364",
+  "agentVaultWorkspace": "6.3/agent-vault/spatial",
+  "version": "6.3",
+  "platform": "spatial"
+}

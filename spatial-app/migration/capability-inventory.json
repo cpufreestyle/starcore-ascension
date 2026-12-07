@@ -1,0 +1,407 @@
+{
+  "schema_version": 1,
+  "capabilities": [
+    {
+      "id": "project.native-three",
+      "criticality": "infrastructure",
+      "confidence": "high",
+      "asset_paths": [],
+      "evidence": [
+        {
+          "file": "webxr/index.html",
+          "line": 41,
+          "symbol": "import * as THREE from 'three'",
+          "reason": "以 importmap 直接引入 three 0.170.0，非 R3F/Threlte 等封装"
+        }
+      ],
+      "notes": "native Three.js，符合迁移边界"
+    },
+    {
+      "id": "scene.hierarchy",
+      "criticality": "visual_core",
+      "confidence": "high",
+      "asset_paths": [],
+      "evidence": [
+        {
+          "file": "webxr/index.html",
+          "line": 149,
+          "symbol": "new THREE.Scene()",
+          "reason": "主场景根"
+        },
+        {
+          "file": "webxr/index.html",
+          "line": 201,
+          "symbol": "boardRoot.add(plate)",
+          "reason": "棋盘层级：xrGroup>boardRoot>plate/sockets/pickers/cores"
+        }
+      ],
+      "notes": "场景图需重建为 Spatial ECS"
+    },
+    {
+      "id": "scene.transform",
+      "criticality": "runtime",
+      "confidence": "high",
+      "asset_paths": [],
+      "evidence": [
+        {
+          "file": "webxr/index.html",
+          "line": 203,
+          "symbol": "pivot.position.set(x, seatY, z)",
+          "reason": "每格位置由 cellPos 计算"
+        }
+      ],
+      "notes": "变换语义可直接映射"
+    },
+    {
+      "id": "geometry.primitive",
+      "criticality": "visual_core",
+      "confidence": "high",
+      "asset_paths": [],
+      "evidence": [
+        {
+          "file": "webxr/index.html",
+          "line": 200,
+          "symbol": "new THREE.BoxGeometry(7.4, .55, 7.4)",
+          "reason": "底板/凹槽/高亮环/拾取面均为程序化基础几何"
+        }
+      ],
+      "notes": "程序化几何必须用 Kotlin/MeshResource 重建，禁止烘焙成 GLB"
+    },
+    {
+      "id": "geometry.instancing",
+      "criticality": "runtime",
+      "confidence": "high",
+      "asset_paths": [],
+      "evidence": [
+        {
+          "file": "webxr/index.html",
+          "line": 207,
+          "symbol": "new THREE.InstancedMesh(socketGeo, ...)",
+          "reason": "25 个棋盘凹槽用实例化，1 个 draw call"
+        }
+      ],
+      "notes": "对应 MeshInstancesResource"
+    },
+    {
+      "id": "asset.gltf-glb",
+      "criticality": "visual_core",
+      "confidence": "high",
+      "asset_paths": [
+        "assets/models/starcore/core-lv1/final.glb",
+        "assets/models/starcore/core-lv2/final.glb",
+        "assets/models/starcore/core-lv3/final.glb",
+        "assets/models/starcore/core-lv4/final.glb",
+        "assets/models/starcore/core-lv5/final.glb",
+        "assets/models/starcore/core-lv6/final.glb",
+        "assets/models/starcore/core-lv7/final.glb",
+        "assets/models/starcore/core-lv8-rainbow/final.glb"
+      ],
+      "evidence": [
+        {
+          "file": "webxr/index.html",
+          "line": 47,
+          "symbol": "import { GLTFLoader }",
+          "reason": "8 级星核 GLB 由 Tripo API 生成并减面，属可溯源的源资产文件"
+        }
+      ],
+      "notes": "资产本体允许直接带入（非代码拥有的内容）"
+    },
+    {
+      "id": "material.pbr",
+      "criticality": "visual_core",
+      "confidence": "high",
+      "asset_paths": [],
+      "evidence": [
+        {
+          "file": "webxr/index.html",
+          "line": 201,
+          "symbol": "new THREE.MeshStandardMaterial({ color, roughness, metalness })",
+          "reason": "底板/环/星核均为标准 PBR，贴图来自 GLB 内嵌"
+        }
+      ],
+      "notes": "需验证 Spatial 运行时材质能力"
+    },
+    {
+      "id": "lighting.ambient",
+      "criticality": "visual_core",
+      "confidence": "high",
+      "asset_paths": [],
+      "evidence": [
+        {
+          "file": "webxr/index.html",
+          "line": 161,
+          "symbol": "new THREE.HemisphereLight(...)",
+          "reason": "半球光补环境底色"
+        }
+      ],
+      "notes": ""
+    },
+    {
+      "id": "lighting.directional",
+      "criticality": "visual_core",
+      "confidence": "high",
+      "asset_paths": [],
+      "evidence": [
+        {
+          "file": "webxr/index.html",
+          "line": 162,
+          "symbol": "new THREE.DirectionalLight(...)",
+          "reason": "主光"
+        },
+        {
+          "file": "webxr/index.html",
+          "line": 170,
+          "symbol": "new THREE.DirectionalLight(0x5b8def, 1.0)",
+          "reason": "轮廓补光"
+        }
+      ],
+      "notes": ""
+    },
+    {
+      "id": "lighting.ibl",
+      "criticality": "visual_core",
+      "confidence": "high",
+      "asset_paths": [],
+      "evidence": [
+        {
+          "file": "webxr/index.html",
+          "line": 151,
+          "symbol": "new THREE.PMREMGenerator(renderer) + RoomEnvironment",
+          "reason": "PBR 必须有环境反射，否则金属/清漆发灰（实测踩过）"
+        }
+      ],
+      "notes": "需确认 Spatial 是否提供等效 IBL"
+    },
+    {
+      "id": "lighting.shadow",
+      "criticality": "runtime",
+      "confidence": "medium",
+      "asset_paths": [],
+      "evidence": [
+        {
+          "file": "webxr/index.html",
+          "line": 74,
+          "symbol": "renderer.shadowMap.enabled = true",
+          "reason": "主光投影，PCF Soft 1024"
+        }
+      ],
+      "notes": "非核心，可近似或降级"
+    },
+    {
+      "id": "render.postprocessing",
+      "criticality": "visual_core",
+      "confidence": "medium",
+      "asset_paths": [],
+      "evidence": [
+        {
+          "file": "webxr/index.html",
+          "line": 186,
+          "symbol": "new UnrealBloomPass(..., 0.42, 0.45, 0.92)",
+          "reason": "泛光让高等级核溢出光晕；曾试 0.85/0.80 导致过曝糊剪影，故为保守值"
+        }
+      ],
+      "notes": "渲染目标类后期在 Spatial 侧无直接对应，属可近似/可丢弃的非核心观感"
+    },
+    {
+      "id": "interaction.raycast",
+      "criticality": "interaction_core",
+      "confidence": "high",
+      "asset_paths": [],
+      "evidence": [
+        {
+          "file": "webxr/index.html",
+          "line": 526,
+          "symbol": "const raycaster = new THREE.Raycaster()",
+          "reason": "单一隐形平面 + 坐标归格做格子拾取（曾用每格高盒子导致射线偏向近一排）"
+        }
+      ],
+      "notes": "需验证 Spatial 的射线/命中 API"
+    },
+    {
+      "id": "interaction.pointer",
+      "criticality": "interaction_core",
+      "confidence": "high",
+      "asset_paths": [],
+      "evidence": [
+        {
+          "file": "webxr/index.html",
+          "line": 534,
+          "symbol": "renderer.domElement.addEventListener('pointerdown', ...)",
+          "reason": "桌面/移动端点击选中与合成"
+        }
+      ],
+      "notes": ""
+    },
+    {
+      "id": "xr.session",
+      "criticality": "interaction_core",
+      "confidence": "high",
+      "asset_paths": [],
+      "evidence": [
+        {
+          "file": "webxr/index.html",
+          "line": 71,
+          "symbol": "renderer.xr.enabled = true",
+          "reason": "immersive-vr 与 immersive-ar 双模式，自写 enterXR 而非 VRButton"
+        }
+      ],
+      "notes": "对应 Spatial 沉浸/透视会话"
+    },
+    {
+      "id": "xr.controller",
+      "criticality": "interaction_core",
+      "confidence": "high",
+      "asset_paths": [],
+      "evidence": [
+        {
+          "file": "webxr/index.html",
+          "line": 546,
+          "symbol": "renderer.xr.getController(i)",
+          "reason": "手柄射线 + trigger 选择/放置"
+        }
+      ],
+      "notes": ""
+    },
+    {
+      "id": "xr.hit-test",
+      "criticality": "interaction_core",
+      "confidence": "high",
+      "asset_paths": [],
+      "evidence": [
+        {
+          "file": "webxr/index.html",
+          "line": 106,
+          "symbol": "await session.requestHitTestSource({ space: viewerSpace })",
+          "reason": "MR 下找真实平面并用 anchor 钉住棋盘"
+        }
+      ],
+      "notes": "对应 Spatial 场景理解/平面能力"
+    },
+    {
+      "id": "animation.procedural",
+      "criticality": "runtime",
+      "confidence": "high",
+      "asset_paths": [],
+      "evidence": [
+        {
+          "file": "webxr/index.html",
+          "line": 596,
+          "symbol": "m.rotation.y += dt * m.userData.spin",
+          "reason": "星核自转与合成弹跳，代码拥有的程序化动画"
+        }
+      ],
+      "notes": "必须 Kotlin 重建，禁止烘焙"
+    },
+    {
+      "id": "view.camera-framing",
+      "criticality": "visual_core",
+      "confidence": "high",
+      "asset_paths": [],
+      "evidence": [
+        {
+          "file": "webxr/index.html",
+          "line": 165,
+          "symbol": "new THREE.PerspectiveCamera(42, ...)",
+          "reason": "桌面模式相机对准棋盘；曾因把 XR 偏移写死导致桌面棋盘跑到屏幕顶端"
+        }
+      ],
+      "notes": ""
+    },
+    {
+      "id": "ui.hud",
+      "criticality": "visual_core",
+      "confidence": "high",
+      "asset_paths": [],
+      "evidence": [
+        {
+          "file": "webxr/index.html",
+          "line": 299,
+          "symbol": "new THREE.CanvasTexture(hudCanvas)",
+          "reason": "HUD 必须是 3D 面板：PICO 浏览器未实现 DOM Overlay，XR 内 HTML 不可见"
+        }
+      ],
+      "notes": "用 SpatialUI 窗口重建"
+    },
+    {
+      "id": "ui.basic-dom",
+      "criticality": "visual_core",
+      "confidence": "high",
+      "asset_paths": [],
+      "evidence": [
+        {
+          "file": "webxr/index.html",
+          "line": 34,
+          "symbol": "<div id=\"hud\">",
+          "reason": "桌面态 HTML HUD、提示、toast、加载态"
+        }
+      ],
+      "notes": "页面外围 UI 也要重建，不能只搬 canvas"
+    },
+    {
+      "id": "ui.state",
+      "criticality": "runtime",
+      "confidence": "high",
+      "asset_paths": [],
+      "evidence": [
+        {
+          "file": "webxr/index.html",
+          "line": 331,
+          "symbol": "function syncHud()",
+          "reason": "分数/最高/最高等级/合成次数四态"
+        }
+      ],
+      "notes": ""
+    },
+    {
+      "id": "ui.overlay",
+      "criticality": "runtime",
+      "confidence": "high",
+      "asset_paths": [],
+      "evidence": [
+        {
+          "file": "webxr/index.html",
+          "line": 38,
+          "symbol": "<div id=\"toast\">",
+          "reason": "合成提示/爆发提示/失败原因 toast"
+        }
+      ],
+      "notes": ""
+    },
+    {
+      "id": "runtime.frame-loop",
+      "criticality": "runtime",
+      "confidence": "high",
+      "asset_paths": [],
+      "evidence": [
+        {
+          "file": "webxr/index.html",
+          "line": 592,
+          "symbol": "renderer.setAnimationLoop(...)",
+          "reason": "帧循环驱动自转、hit-test、锚点跟随"
+        }
+      ],
+      "notes": "对应 Spatial 系统/tick"
+    },
+    {
+      "id": "browser.web-api",
+      "criticality": "infrastructure",
+      "confidence": "high",
+      "asset_paths": [],
+      "evidence": [
+        {
+          "file": "webxr/index.html",
+          "line": 328,
+          "symbol": "localStorage.getItem('starcore3d_best')",
+          "reason": "最高分持久化"
+        },
+        {
+          "file": "webxr/index.html",
+          "line": 59,
+          "symbol": "await fetch('../design/starcore.shared.json')",
+          "reason": "数值来自引擎无关共享配置"
+        }
+      ],
+      "notes": "Android 侧用 SharedPreferences；共享 JSON 需一并带入"
+    }
+  ]
+}

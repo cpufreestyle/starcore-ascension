@@ -1,0 +1,115 @@
+{
+  "game": "starcore",
+  "title": "合成星核 3D 版 — 星核进化链 v2（形态学差异化：每级换「结构类别」，不再只是环的数量）",
+  "modelVersion": "v3.1-20260211",
+  "outDir": "assets/models/starcore",
+  "notes": "v1 失败原因：8 级都用「光滑球 + N 个环」，模型收敛成套娃放大。v2 给每级指定互不相同的 silhouette class，并在参考图 prompt 里把结构类别写在最前面。v1 配方保留在 manifests/starcore.v1.json 作为迭代证据。",
+  "items": [
+    {
+      "id": "core-lv1",
+      "route": "B",
+      "candidates": 4,
+      "faceLimit": 20000,
+      "gameFaceLimit": 1200,
+      "silhouetteClass": "raw crystal shard（裸晶块，无环、无悬浮件、无外壳）",
+      "negativePrompt": "ring, orbit ring, halo, smooth sphere, ball, shell, shards flying, explosion debris, spikes, asymmetric, low quality, blurry",
+      "prompt": "Silhouette class: a single raw crystal shard, the lowest tier of a merge chain. One irregular faceted gemstone chunk with flat cleaved faces and a faint blue glow (#5b8def) trapped inside. Absolutely no rings, no halo, no orbiting pieces, no outer shell, no base. A solid single-body object, angular rather than round, centered, clean hard silhouette, no background. Style: polished casual mobile game 3D icon, soft studio lighting.",
+      "imagePrompt": "Silhouette class: one raw faceted crystal shard, angular gemstone chunk with flat cleaved planes and faint blue inner glow. NO rings, NO halo, NO orbiting fragments, NO shell, NO base, NOT a sphere. Single solid angular object, centered, sharp hard silhouette against a plain dark background, orthographic front view, high contrast, mobile game asset concept art, no debris, no explosion fragments"
+    },
+    {
+      "id": "core-lv2",
+      "route": "B",
+      "candidates": 4,
+      "faceLimit": 20000,
+      "gameFaceLimit": 1500,
+      "silhouetteClass": "broken husk cup with a crystal cluster growing out（破壳凹杯 + 内生长晶簇，凹面容器，不是实心球）",
+      "negativePrompt": "solid sphere, round ball, smooth egg, closed shell, bare single shard, armature, halo, text, low quality, blurry",
+      "prompt": "Silhouette class: a broken husk cup with crystals growing out of it, tier 2 of a merge chain. The bottom is an OPEN concave shell — a broken teal (#4fd1c5) husk with a wide hollow mouth and jagged torn rim, clearly a cup with visible inner wall. From that hollow, a cluster of 3 to 5 slim pointed crystals grows upward and outward. Concave vessel plus protruding cluster silhouette, NOT a closed sphere, NOT a single solid shard, no orbital rings, no halo. Centered, clean silhouette, no background. Style: polished casual mobile game 3D icon, soft studio lighting, emissive glow leaking from the hollow.",
+      "imagePrompt": "Silhouette class: an open broken husk cup with a jagged torn rim and a clearly hollow interior, and a cluster of slim pointed crystals growing up out of the hollow. Teal glow leaking from inside the cup. Concave vessel plus protruding crystal cluster. NOT a closed sphere, NOT a smooth egg, NOT a single solid shard, no rings, no halo, no debris. Centered, sharp clean silhouette against a plain dark background, orthographic front view, high contrast, mobile game asset concept art"
+    },
+    {
+      "id": "core-lv3",
+      "route": "B",
+      "candidates": 5,
+      "faceLimit": 20000,
+      "gameFaceLimit": 1800,
+      "silhouetteClass": "split clamshell（双半球外壳张开分离，露出内核）",
+      "negativePrompt": "ring around sphere, halo, many small debris, spikes, asymmetric, low quality",
+      "prompt": "Silhouette class: an opened clamshell core, tier 3 of a merge chain. Two smooth hemispherical shell halves (green #68d391) pulled apart like an open bivalve with a clear gap, a small bright sphere floating in the gap between them. Distinct open-jaw silhouette, not a closed ball, no orbital rings, no base. Centered, clean silhouette, no background. Style: polished casual mobile game 3D icon, soft studio lighting, emissive inner core.",
+      "imagePrompt": "Silhouette class: two smooth hemispherical shell halves opened apart like a clam, with a small glowing sphere suspended in the gap between them. Clearly OPEN, with visible empty space between the halves. NO orbital rings, NO halo, NO scattered debris, NO base. Centered, sharp clean silhouette against a plain dark background, orthographic front view, high contrast, mobile game asset concept art"
+    },
+    {
+      "id": "core-lv4",
+      "route": "B",
+      "candidates": 4,
+      "faceLimit": 25000,
+      "gameFaceLimit": 2200,
+      "silhouetteClass": "sphere on a four-claw cradle（球体 + 四爪托座，落地感，无悬浮环）",
+      "negativePrompt": "floating orbit ring, halo, many shards, asymmetric, low quality, blurry",
+      "prompt": "Silhouette class: a cradled sphere, tier 4 of a merge chain. A glowing yellow sphere (#f6e05e) held by four thick symmetrical stone claws rising from a small round cradle base, claws clearly visible gripping the ball from below. Wide-bottomed stable silhouette, no floating rings, no halo. Centered, clean silhouette, no background. Style: polished casual mobile game 3D icon, soft studio lighting, emissive core.",
+      "imagePrompt": "Silhouette class: a glowing yellow sphere gripped by four thick symmetrical stone claws rising from a small round base, like a claw cradle holding a ball. Wide stable bottom, no floating rings, no halo, no debris. Centered, sharp clean silhouette against a plain dark background, orthographic front view, high contrast, mobile game asset concept art"
+    },
+    {
+      "id": "core-lv5",
+      "route": "B",
+      "candidates": 2,
+      "faceLimit": 30000,
+      "gameFaceLimit": 2600,
+      "silhouetteClass": "bar cage OVER a solid sphere（实心球 + 粗骨架条包裹，球面可见）",
+      "negativePrompt": "solid smooth sphere surface, halo disc, scattered shards, asymmetric, low quality",
+      "prompt": "Silhouette class: an open lattice cage, tier 5 of a merge chain. A hollow armillary framework of thick orange (#f6ad55) metal bars forming a spherical cage with wide open gaps, and a small bright molten sphere visible through the gaps inside. See-through silhouette, not a solid ball. No base, no halo. Centered, clean silhouette, no background. Style: polished casual mobile game 3D icon, soft studio lighting, emissive core.",
+      "imagePrompt": "Silhouette class: a hollow armillary cage made of thick orange metal bars forming a spherical frame with wide open gaps, a small bright molten sphere clearly visible inside through the gaps. See-through open structure, NOT a solid sphere, no base, no halo, no debris. Centered, sharp clean silhouette against a plain dark background, orthographic front view, high contrast, mobile game asset concept art"
+    },
+    {
+      "id": "core-lv6",
+      "route": "B",
+      "candidates": 4,
+      "faceLimit": 30000,
+      "gameFaceLimit": 3000,
+      "silhouetteClass": "three separated floating rings + a cube core（三个互不接触的独立细环 + 中心悬浮立方体，没有任何球面）",
+      "negativePrompt": "solid smooth sphere, ball surface, armillary cage, bars wrapping a sphere, scattered debris, spikes, asymmetric, text, low quality, blurry",
+      "prompt": "Silhouette class: three separated floating hoops around a levitating cube, tier 6 of a merge chain. NO sphere and no ball surface at all: a small glowing red (#fc8181) CUBE hangs in the empty center, encircled by three thin independent rings that do not touch each other, each tilted on a different axis with visible gaps between them. Open airy silhouette dominated by circles and a square core, not a caged ball. No base. Centered, clean silhouette, no background. Style: polished casual mobile game 3D icon, soft studio lighting, strong emissive cube.",
+      "imagePrompt": "Silhouette class: three thin separate rings floating on different tilted axes with clear gaps between them, and a small glowing cube suspended in the empty center. Absolutely NO sphere, NO ball surface, NO bars wrapping a ball. Open airy composition of circles around a cube, centered, sharp clean silhouette against a plain dark background, orthographic front view, high contrast, mobile game asset concept art, no debris"
+    },
+    {
+      "id": "core-lv7",
+      "route": "B",
+      "candidates": 4,
+      "faceLimit": 35000,
+      "gameFaceLimit": 3400,
+      "silhouetteClass": "diamond crystal + crown + 3 satellites（中央菱形尖晶 + 冠冕尖齿 + 三颗卫星球在细臂上，主体不是球）",
+      "negativePrompt": "plain round sphere, single ring, halo only, messy bumps, asymmetric, text, low quality, blurry",
+      "prompt": "Silhouette class: a crowned diamond crystal with satellites, tier 7 of a merge chain. The center is a tall pointed purple (#b794f4) OCTAHEDRON crystal with sharp top and bottom apexes, NOT a sphere. A golden crown band with five upright points wraps its upper third, and three small glowing satellite spheres ride on thin straight arms extending outward at even 120 degree spacing. Busy multi-body silhouette with a pointed top, clearly different from a round ball. No base. Centered, clean silhouette, no background. Style: polished premium casual mobile game 3D icon, soft studio lighting, emissive.",
+      "imagePrompt": "Silhouette class: a tall pointed octahedron crystal (diamond shape with sharp apexes) in purple, wrapped near its upper third by a golden crown band with five upright points, plus three small glowing satellite spheres on thin straight arms at even 120 degree spacing. The main body is a pointed diamond, NOT a round sphere. Centered, sharp clean silhouette against a plain dark background, orthographic front view, high contrast, mobile game asset concept art, no debris"
+    },
+    {
+      "id": "core-lv8-rainbow",
+      "route": "B",
+      "candidates": 4,
+      "faceLimit": 35000,
+      "gameFaceLimit": 3800,
+      "silhouetteClass": "prism polyhedron（锐角多面体棱镜，非球体，彩虹色散 + 两片交叉光轮）",
+      "negativePrompt": "smooth sphere, round ball, single ring, messy shards, asymmetric, low quality, blurry",
+      "prompt": "Silhouette class: a prism polyhedron, the top tier 8 of a merge chain. A sharp faceted icosahedron of clear crystal refracting a full rainbow spectrum, edged in pink-violet light (#f687b3), with two thin crossed halo discs behind it and a bright white core. Angular polyhedron silhouette, absolutely NOT a sphere. No base. Centered, clean silhouette, no background. Style: polished premium casual mobile game 3D icon, soft studio lighting, strong emissive.",
+      "imagePrompt": "Silhouette class: a sharp faceted icosahedron prism of clear crystal refracting a full rainbow spectrum, angular flat faces and crisp edges, two thin crossed halo discs behind it, bright white core. Clearly a POLYHEDRON, NOT a sphere, no base, no debris. Centered, sharp clean silhouette against a plain dark background, orthographic front view, high contrast, mobile game asset concept art"
+    },
+    {
+      "id": "board-tile",
+      "route": "A",
+      "candidates": 2,
+      "faceLimit": 15000,
+      "gameFaceLimit": 1200,
+      "negativePrompt": "text, logo, scratches, messy geometry, asymmetric, debris, low quality",
+      "prompt": "A single rounded-square game board tile for a 5x5 merge puzzle, dark slate stone with soft beveled edges and a shallow circular socket in the middle, subtle blue-grey tint, matte finish with faint specular highlight, symmetrical. Low-poly friendly, flat top-down friendly proportions, centered single object, no background, no text. Style: polished casual mobile game 3D asset, soft studio lighting."
+    },
+    {
+      "id": "fx-burst",
+      "route": "A",
+      "candidates": 2,
+      "faceLimit": 15000,
+      "gameFaceLimit": 1500,
+      "negativePrompt": "asymmetric, messy geometry, random shards, text, low quality, blurry",
+      "prompt": "A symmetrical energy burst effect mesh for a merge explosion moment: a ring of evenly spaced outward ribbons with smooth torn light edges, white-to-cyan gradient emissive, no solid center, radial symmetry. Low-poly friendly, single centered object, transparent-friendly, no background, no text. Style: polished casual mobile game VFX asset, soft studio lighting."
+    }
+  ]
+}

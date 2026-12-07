@@ -1,0 +1,62 @@
+{
+  "before": 24830,
+  "after": 24750,
+  "actualSpend": 80,
+  "rows": [
+    {
+      "id": "A1",
+      "route": "A",
+      "status": "ok",
+      "credits": 20,
+      "task_id": "eb83e6f9-87bd-41f6-9a0c-0ded27efbcb5",
+      "files": [
+        "assets/models/starcore-ab/A1.glb",
+        "assets/models/starcore-ab/A1.png"
+      ]
+    },
+    {
+      "id": "A2",
+      "route": "A",
+      "status": "ok",
+      "credits": 20,
+      "task_id": "e624443f-7a7f-4ff5-b734-eb84e37220f8",
+      "files": [
+        "assets/models/starcore-ab/A2.glb",
+        "assets/models/starcore-ab/A2.png"
+      ]
+    },
+    {
+      "id": "C1",
+      "route": "C",
+      "status": "ok",
+      "credits": 40,
+      "task_id": "816cfbae-cf71-47ad-8599-928b5b9675ff",
+      "files": [
+        "assets/models/starcore-ab/C1.glb",
+        "assets/models/starcore-ab/C1.png"
+      ]
+    },
+    {
+      "id": "B1",
+      "route": "B",
+      "status": "ok",
+      "credits": 35,
+      "task_id": "2a5ad1c4-4d24-4ab9-8169-a4d3f27604a6",
+      "files": [
+        "assets/models/starcore-ab/B1.glb",
+        "assets/models/starcore-ab/B1.png"
+      ]
+    },
+    {
+      "id": "B2",
+      "route": "B",
+      "status": "ok",
+      "credits": 35,
+      "task_id": "a21f79a7-22f5-44cb-a5ad-02f7488b5fb7",
+      "files": [
+        "assets/models/starcore-ab/B2.glb",
+        "assets/models/starcore-ab/B2.png"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,230 @@
+{
+  "schema_version": 1,
+  "pages": [
+    {
+      "id": "main",
+      "route": "/webxr/index.html",
+      "source_files": [
+        "webxr/index.html"
+      ],
+      "regions": [
+        "loading",
+        "hud",
+        "stage",
+        "toast",
+        "xr-entry-buttons"
+      ],
+      "states": [
+        "loading",
+        "ready",
+        "selected",
+        "ar-searching",
+        "ar-placed",
+        "game-over"
+      ],
+      "responsive_modes": [
+        "desktop",
+        "mobile",
+        "xr-vr",
+        "xr-ar"
+      ],
+      "visual_baselines": [
+        {
+          "id": "b-loading",
+          "evidence": "webxr/index.html:33 加载遮罩 #loading（8 个 GLB 载入进度 0/8→8/8）；无截图，以源码为准",
+          "viewport": "desktop",
+          "state": "loading"
+        },
+        {
+          "id": "b-ready",
+          "evidence": "webxr/playtest.png 实测截图：自动对局 31 次合成、最高 lv6、0 报错、120 FPS",
+          "viewport": "desktop",
+          "state": "ready"
+        },
+        {
+          "id": "b-selected",
+          "evidence": "webxr/index.html:497 高亮环 selRing.position + visible=true；选中态无截图，以源码为准",
+          "viewport": "mobile",
+          "state": "selected"
+        },
+        {
+          "id": "b-ar-searching",
+          "evidence": "webxr/index.html:106 requestHitTestSource 与 :600 reticle.visible 分支；真机未验证，以源码为准",
+          "viewport": "xr-ar",
+          "state": "ar-searching"
+        },
+        {
+          "id": "b-ar-placed",
+          "evidence": "webxr/index.html:570 placeBoardAtReticle：缩放 0.16、创建 anchor、隐藏 reticle；真机未验证",
+          "viewport": "xr-ar",
+          "state": "ar-placed"
+        },
+        {
+          "id": "b-vr-ready",
+          "evidence": "webxr/index.html:96 enterXR('vr') + :610 sessionstart 把棋盘前移到 BOARD_XR；真机未验证",
+          "viewport": "xr-vr",
+          "state": "ready"
+        },
+        {
+          "id": "b-game-over",
+          "evidence": "webxr/index.html:546 endGame：结算 toast + 2.2s 自动 reset",
+          "viewport": "desktop",
+          "state": "game-over"
+        }
+      ]
+    }
+  ],
+  "flows": [
+    {
+      "id": "merge",
+      "page_ids": [
+        "main"
+      ],
+      "steps": [
+        {
+          "id": "pick-first",
+          "action": "点击一颗星核",
+          "expected": "高亮环出现在该格，进入 selected 态"
+        },
+        {
+          "id": "pick-adjacent-same",
+          "action": "点击其上下左右相邻的同级星核",
+          "expected": "目标格生成 lv+1，来源格清空，分数 += lv*10，并按节奏补子"
+        },
+        {
+          "id": "reject-different",
+          "action": "点击不同级或不相邻的星核",
+          "expected": "toast 说明原因，不改变盘面"
+        },
+        {
+          "id": "rainbow",
+          "action": "合成出 lv8",
+          "expected": "清场 lv<=4 并计入 lv*8，按清场数量补子"
+        }
+      ],
+      "source_evidence": [
+        {
+          "file": "webxr/index.html",
+          "line": 489,
+          "symbol": "function tap(idx)",
+          "reason": "选中与合成的状态机入口"
+        }
+      ]
+    },
+    {
+      "id": "mr-place",
+      "page_ids": [
+        "main"
+      ],
+      "steps": [
+        {
+          "id": "enter-ar",
+          "action": "点击「进入 MR（透视）」",
+          "expected": "请求 immersive-ar 会话，背景透明，棋盘暂不可见"
+        },
+        {
+          "id": "find-plane",
+          "action": "移动头显做 hit-test",
+          "expected": "reticle 出现在真实平面上"
+        },
+        {
+          "id": "confirm-place",
+          "action": "扣扳机",
+          "expected": "棋盘按 0.16 缩放到桌面尺度并创建 anchor，此后头显移动不漂移"
+        },
+        {
+          "id": "play",
+          "action": "射线选中两颗相邻同级星核",
+          "expected": "与桌面模式同一套合成规则生效"
+        }
+      ],
+      "source_evidence": [
+        {
+          "file": "webxr/index.html",
+          "line": 96,
+          "symbol": "async function enterXR(mode)",
+          "reason": "MR/VR 会话入口与特性协商"
+        }
+      ]
+    },
+    {
+      "id": "game-over",
+      "page_ids": [
+        "main"
+      ],
+      "steps": [
+        {
+          "id": "no-move",
+          "action": "无空格且无相邻同级对",
+          "expected": "结算 toast，2.2 秒后自动开新局，最高分写入持久化"
+        }
+      ],
+      "source_evidence": [
+        {
+          "file": "webxr/index.html",
+          "line": 546,
+          "symbol": "function endGame()",
+          "reason": "死局判定与自动重开"
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "id": "in-pointer",
+      "page_id": "main",
+      "source_event": "pointerdown",
+      "expected": "命中格子→选中或合成；点空格→放新核",
+      "source_evidence": [
+        {
+          "file": "webxr/index.html",
+          "line": 534,
+          "symbol": "renderer.domElement.addEventListener('pointerdown'",
+          "reason": "桌面/触屏主输入"
+        }
+      ]
+    },
+    {
+      "id": "in-xr-controller",
+      "page_id": "main",
+      "source_event": "select",
+      "expected": "未放置时=放置棋盘；已放置时=选中/合成",
+      "source_evidence": [
+        {
+          "file": "webxr/index.html",
+          "line": 548,
+          "symbol": "c.addEventListener('select'",
+          "reason": "XR 手柄扳机"
+        }
+      ]
+    },
+    {
+      "id": "in-xr-hand",
+      "page_id": "main",
+      "source_event": "hand-tracking (optional)",
+      "expected": "捏合射线选择（PICO 眼手自然交互待 OTA，当前仅关节可用）",
+      "source_evidence": [
+        {
+          "file": "webxr/index.html",
+          "line": 98,
+          "symbol": "optionalFeatures: ['local-floor','bounded-floor','hand-tracking'",
+          "reason": "会话请求已声明 hand-tracking"
+        }
+      ]
+    },
+    {
+      "id": "in-resize",
+      "page_id": "main",
+      "source_event": "resize",
+      "expected": "相机宽高比、renderer 与 composer 尺寸同步",
+      "source_evidence": [
+        {
+          "file": "webxr/index.html",
+          "line": 660,
+          "symbol": "addEventListener('resize'",
+          "reason": "自适应"
+        }
+      ]
+    }
+  ]
+}

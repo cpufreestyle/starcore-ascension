@@ -1,0 +1,106 @@
+{
+  "$comment": "引擎无关资产包：Unity / Kotlin Spatial 直接拖用。真源仍是 assets/models/starcore/*/final.glb，本目录是导出副本。",
+  "source": "design/starcore.shared.json",
+  "generator": "Tripo API v3（route B：text_to_image → image_to_model → decimate+smart_uv）",
+  "totalTris": 19463,
+  "totalSizeKB": 14033,
+  "worstCaseBoardTris": 60800,
+  "assets": [
+    {
+      "lv": 1,
+      "file": "assets/export/starcore_lv1.glb",
+      "name": "starcore_lv1.glb",
+      "radius": 0.3,
+      "color": "#5b8def",
+      "silhouette": "实心裸晶块（无环、无悬浮件、无外壳）",
+      "tris": 1098,
+      "verts": 682,
+      "sizeKB": 1433,
+      "md5": "fcd3ccced478167ede4961ac5282acac"
+    },
+    {
+      "lv": 2,
+      "file": "assets/export/starcore_lv2.glb",
+      "name": "starcore_lv2.glb",
+      "radius": 0.34,
+      "color": "#4fd1c5",
+      "silhouette": "破壳凹杯 + 内部长出晶簇（凹面容器，非闭合球）",
+      "tris": 1544,
+      "verts": 1240,
+      "sizeKB": 2374,
+      "md5": "d1b59ba45e29a20e77f8bc058edbf4a4"
+    },
+    {
+      "lv": 3,
+      "file": "assets/export/starcore_lv3.glb",
+      "name": "starcore_lv3.glb",
+      "radius": 0.38,
+      "color": "#68d391",
+      "silhouette": "双半球外壳张开分离，露出内核",
+      "tris": 1786,
+      "verts": 1158,
+      "sizeKB": 1124,
+      "md5": "a5f64d72ba3a50a8095ca91b83ee43fd"
+    },
+    {
+      "lv": 4,
+      "file": "assets/export/starcore_lv4.glb",
+      "name": "starcore_lv4.glb",
+      "radius": 0.43,
+      "color": "#f6e05e",
+      "silhouette": "球体 + 四爪托座（宽底稳定，无悬浮环）",
+      "tris": 2061,
+      "verts": 1413,
+      "sizeKB": 2104,
+      "md5": "f9999c71a6f270b25126a2e570410a7c"
+    },
+    {
+      "lv": 5,
+      "file": "assets/export/starcore_lv5.glb",
+      "name": "starcore_lv5.glb",
+      "radius": 0.48,
+      "color": "#f6ad55",
+      "silhouette": "粗骨架笼包裹实心球（球面可见）",
+      "tris": 2788,
+      "verts": 2168,
+      "sizeKB": 2124,
+      "md5": "1a376fbb167a606707ec810e66cbacf8"
+    },
+    {
+      "lv": 6,
+      "file": "assets/export/starcore_lv6.glb",
+      "name": "starcore_lv6.glb",
+      "radius": 0.53,
+      "color": "#fc8181",
+      "silhouette": "三个互不接触的独立细环 + 中心悬浮立方（无球面）",
+      "tris": 3242,
+      "verts": 2431,
+      "sizeKB": 1071,
+      "md5": "8395b3fa91708eb4f34da03bcd9f629e"
+    },
+    {
+      "lv": 7,
+      "file": "assets/export/starcore_lv7.glb",
+      "name": "starcore_lv7.glb",
+      "radius": 0.58,
+      "color": "#b794f4",
+      "silhouette": "菱形尖晶 + 金色冠冕 + 三颗卫星球在支臂上",
+      "tris": 3508,
+      "verts": 2208,
+      "sizeKB": 1973,
+      "md5": "a8915f8c5eaa93df6d666d12d7ca946e"
+    },
+    {
+      "lv": 8,
+      "file": "assets/export/starcore_lv8.glb",
+      "name": "starcore_lv8.glb",
+      "radius": 0.64,
+      "color": "#f687b3",
+      "silhouette": "锐角棱镜多面体 + 两片交叉光轮（非球体）",
+      "tris": 3436,
+      "verts": 2419,
+      "sizeKB": 1830,
+      "md5": "505fe5330a42dc0cb57daf82fcac7c8c"
+    }
+  ]
+}

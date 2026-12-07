@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "pico_cli_version": "1.0.0",
+  "sdk_version": "6.3.4",
+  "sdk_evidence": [
+    "pico-cli project create 输出 SDK Version 6.3.4",
+    "gradle/libs.versions.toml spatialBom=6.3.4",
+    "pico-cli project compat: compile/sdk compatible"
+  ],
+  "templates": [
+    "planar",
+    "volumetric",
+    "stage"
+  ],
+  "java": {
+    "version": "27.0.1.1",
+    "home": "/opt/homebrew/Cellar/openjdk/27.0.1.1/libexec/openjdk.jdk/Contents/Home"
+  },
+  "android_sdk": {
+    "available": true,
+    "path": "/Users/a1-6/Library/Android/sdk",
+    "platform": "35"
+  },
+  "emulator": {
+    "available": true,
+    "version": "6.3.0",
+    "path": "/Users/a1-6/Library/PICO/sdk/6.3/emulator",
+    "serial": null
+  }
+}

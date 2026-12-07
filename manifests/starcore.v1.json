@@ -1,0 +1,106 @@
+{
+  "game": "starcore",
+  "title": "合成星核 3D 版 — 星核进化链 lv1–lv8（量产配方：B 路线，A/B 实测剪影/对称/缩小可读性三项全部明显提升）",
+  "modelVersion": "v3.1-20260211",
+  "outDir": "assets/models/starcore",
+  "items": [
+    {
+      "id": "core-lv1",
+      "route": "B",
+      "candidates": 2,
+      "faceLimit": 20000,
+      "gameFaceLimit": 1500,
+      "negativePrompt": "sharp protrusions, spikes, messy geometry, floating debris, jagged edges, asymmetric, cracked shell, low quality, blurry",
+      "prompt": "A tiny stylized energy core shard for a merge puzzle game tier 1 of 8: a small smooth crystal bead with a single faint glowing seam, perfectly symmetrical, clean rounded silhouette, glossy gem facets, centered single object, no background, no base plate. Style: polished casual mobile game 3D icon, soft studio lighting, subtle emissive.",
+      "imagePrompt": "Clean mobile game asset concept art: a single tiny smooth glowing crystal bead, faint inner light seam, perfectly symmetrical, sharp clean rounded silhouette, centered, orthographic front view, solid dark background, high contrast, no debris, no explosion fragments, no sharp protrusions, no spikes, no messy geometry"
+    },
+    {
+      "id": "core-lv2",
+      "route": "B",
+      "candidates": 2,
+      "faceLimit": 20000,
+      "gameFaceLimit": 1800,
+      "negativePrompt": "sharp protrusions, spikes, messy geometry, floating debris, jagged edges, asymmetric, cracked shell, low quality, blurry",
+      "prompt": "A stylized energy core for a merge puzzle game tier 2 of 8: a smooth faceted teal sphere with one thin symmetrical ring around the equator, glowing center, perfectly symmetrical, clean rounded silhouette, centered single object, no background, no base plate. Style: polished casual mobile game 3D icon, soft studio lighting, subtle emissive.",
+      "imagePrompt": "Clean mobile game asset concept art: a smooth faceted sphere with one thin symmetrical equatorial ring, glowing center, perfectly symmetrical, sharp clean silhouette, centered, orthographic front view, solid dark background, high contrast, no debris, no explosion fragments, no sharp protrusions, no spikes"
+    },
+    {
+      "id": "core-lv3",
+      "route": "B",
+      "candidates": 5,
+      "faceLimit": 20000,
+      "gameFaceLimit": 2000,
+      "negativePrompt": "sharp protrusions, spikes, messy geometry, floating debris, jagged edges, asymmetric, cracked shell, low quality, blurry",
+      "prompt": "A glowing energy core for a merge puzzle game tier 3 of 8: a perfectly smooth sphere with two thin symmetrical orbital rings crossing at the equator, soft inner light, clean rounded silhouette, centered single object, no background, no base plate. Style: polished casual mobile game 3D icon, glossy crystal.",
+      "imagePrompt": "Clean mobile game asset concept art: a single glowing energy core, perfectly smooth sphere, two thin symmetrical orbital rings crossing at the equator, sharp clean silhouette, centered, orthographic front view, solid dark background, high contrast, no debris, no explosion fragments"
+    },
+    {
+      "id": "core-lv4",
+      "route": "B",
+      "candidates": 2,
+      "faceLimit": 25000,
+      "gameFaceLimit": 2500,
+      "negativePrompt": "sharp protrusions, spikes, messy geometry, floating debris, jagged edges, asymmetric, cracked shell, low quality, blurry",
+      "prompt": "A stylized energy core for a merge puzzle game tier 4 of 8: a smooth glowing sphere with two symmetrical tilted rings and four short even crystal nubs placed symmetrically, warm inner light, clean silhouette, centered single object, no background, no base plate. Style: polished casual mobile game 3D icon, soft studio lighting, subtle emissive.",
+      "imagePrompt": "Clean mobile game asset concept art: a smooth glowing sphere with two symmetrical tilted rings and four evenly spaced short nubs in perfect radial symmetry, sharp clean silhouette, centered, orthographic front view, solid dark background, high contrast, no debris, no spikes, no explosion fragments"
+    },
+    {
+      "id": "core-lv5",
+      "route": "B",
+      "candidates": 2,
+      "faceLimit": 30000,
+      "gameFaceLimit": 3000,
+      "negativePrompt": "sharp protrusions, spikes, messy geometry, floating debris, jagged edges, asymmetric, cracked shell, low quality, blurry",
+      "prompt": "A stylized energy core for a merge puzzle game tier 5 of 8: a smooth molten sphere with three nested symmetrical rings and a bright glowing band at the equator, perfectly symmetrical, clean silhouette, centered single object, no background, no base plate. Style: polished casual mobile game 3D icon, soft studio lighting, subtle emissive.",
+      "imagePrompt": "Clean mobile game asset concept art: a smooth glowing sphere with three nested symmetrical rings and a bright equatorial band, perfect radial symmetry, sharp clean silhouette, centered, orthographic front view, solid dark background, high contrast, no debris, no spikes, no messy geometry"
+    },
+    {
+      "id": "core-lv6",
+      "route": "B",
+      "candidates": 2,
+      "faceLimit": 30000,
+      "gameFaceLimit": 3500,
+      "negativePrompt": "sharp protrusions, spikes, messy geometry, floating debris, jagged edges, asymmetric, cracked shell, low quality, blurry",
+      "prompt": "A stylized energy core for a merge puzzle game tier 6 of 8: a smooth sphere wrapped by a symmetrical lattice cage of thin arcs with a glowing core visible inside, perfectly symmetrical, clean silhouette, centered single object, no background, no base plate. Style: polished casual mobile game 3D icon, soft studio lighting, subtle emissive.",
+      "imagePrompt": "Clean mobile game asset concept art: a smooth glowing sphere inside a symmetrical cage of thin arcs, even spacing, perfect symmetry, sharp clean silhouette, centered, orthographic front view, solid dark background, high contrast, no debris, no spikes, no explosion fragments"
+    },
+    {
+      "id": "core-lv7",
+      "route": "B",
+      "candidates": 2,
+      "faceLimit": 35000,
+      "gameFaceLimit": 4000,
+      "negativePrompt": "sharp protrusions, spikes, messy geometry, floating debris, jagged edges, asymmetric, cracked shell, low quality, blurry",
+      "prompt": "A stylized energy core for a merge puzzle game tier 7 of 8: a smooth sphere with a symmetrical halo disc and two crossed rings, ornate but geometric, glowing rim light, perfectly symmetrical, clean silhouette, centered single object, no background, no base plate. Style: polished premium casual mobile game 3D icon, soft studio lighting, subtle emissive.",
+      "imagePrompt": "Clean mobile game asset concept art: a smooth glowing sphere with a symmetrical halo disc and two crossed rings, ornate geometric detail, perfect symmetry, sharp clean silhouette, centered, orthographic front view, solid dark background, high contrast, no debris, no spikes"
+    },
+    {
+      "id": "core-lv8-rainbow",
+      "route": "B",
+      "candidates": 2,
+      "faceLimit": 35000,
+      "gameFaceLimit": 4500,
+      "negativePrompt": "sharp protrusions, spikes, messy geometry, floating debris, jagged edges, asymmetric, cracked shell, low quality, blurry",
+      "prompt": "A stylized energy core for a merge puzzle game tier 8 of 8, the rare rainbow core: a smooth prism sphere refracting a full spectrum, three symmetrical nested rings, brightest glow of the set, perfectly symmetrical, clean silhouette, centered single object, no background, no base plate. Style: polished premium casual mobile game 3D icon, soft studio lighting, subtle emissive.",
+      "imagePrompt": "Clean mobile game asset concept art: a smooth prism sphere refracting a full rainbow spectrum with three symmetrical nested rings, perfect symmetry, brightest glow, sharp clean silhouette, centered, orthographic front view, solid dark background, high contrast, no debris, no spikes"
+    },
+    {
+      "id": "board-tile",
+      "route": "A",
+      "candidates": 2,
+      "faceLimit": 15000,
+      "gameFaceLimit": 1200,
+      "negativePrompt": "text, logo, scratches, messy geometry, asymmetric, debris, low quality",
+      "prompt": "A single rounded-square game board tile for a 5x5 merge puzzle, dark slate stone with soft beveled edges and a shallow circular socket in the middle, subtle blue-grey tint, matte finish with faint specular highlight, symmetrical. Low-poly friendly, flat top-down friendly proportions, centered single object, no background, no text. Style: polished casual mobile game 3D asset, soft studio lighting."
+    },
+    {
+      "id": "fx-burst",
+      "route": "A",
+      "candidates": 2,
+      "faceLimit": 15000,
+      "gameFaceLimit": 1500,
+      "negativePrompt": "asymmetric, messy geometry, random shards, text, low quality, blurry",
+      "prompt": "A symmetrical energy burst effect mesh for a merge explosion moment: a ring of evenly spaced outward ribbons with smooth torn light edges, white-to-cyan gradient emissive, no solid center, radial symmetry. Low-poly friendly, single centered object, transparent-friendly, no background, no text. Style: polished casual mobile game VFX asset, soft studio lighting."
+    }
+  ]
+}

@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>合成星核 3D 预览 — Tripo 资产验证</title>
+<style>
+  html,body{margin:0;height:100%;background:#070b16;overflow:hidden;font-family:-apple-system,"PingFang SC",sans-serif}
+  #hud{position:fixed;left:12px;top:10px;color:#9fb3d9;font-size:12px;line-height:1.75;pointer-events:none;text-shadow:0 1px 4px #000}
+  #hud b{color:#e6efff}
+  #err{position:fixed;right:12px;top:10px;max-width:44%;color:#ff8b8b;font-size:12px;white-space:pre-wrap;text-shadow:0 1px 4px #000}
+</style>
+</head>
+<body>
+<div id="hud">加载中…</div>
+<div id="err"></div>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+const hud = document.getElementById('hud');
+const errBox = document.getElementById('err');
+const fail = (m) => { errBox.textContent += m + '\n'; };
+
+// 与 games/starcore/js/game.js 的 COLORS 保持一致
+const COLORS = {1:'#5b8def',2:'#4fd1c5',3:'#68d391',4:'#f6e05e',5:'#f6ad55',6:'#fc8181',7:'#b794f4',8:'#f687b3'};
+const GRID = 5, CELL = 1.3;
+// 每级统一外径（严格递增，进阶感靠尺寸+发光强度，不靠乱改比例）
+const TIER_RADIUS = {1:0.30,2:0.34,3:0.38,4:0.43,5:0.48,6:0.53,7:0.58,8:0.64};
+
+const renderer = new THREE.WebGLRenderer({ antialias:true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.info.autoReset = false;   // 多 pass 下按帧累计，否则只剩最后一个全屏 quad
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x070b16);
+
+// PBR 需要环境反射，否则金属/清漆质感一律发灰
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+const camera = new THREE.PerspectiveCamera(34, innerWidth/innerHeight, 0.1, 100);
+camera.position.set(0, 8.2, 8.6);
+camera.lookAt(0, 0, 0);
+
+scene.add(new THREE.HemisphereLight(0x8fb6ff, 0x0a0f1c, 0.55));
+const key = new THREE.DirectionalLight(0xffffff, 2.6);
+key.position.set(5, 11, 6);
+key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+key.shadow.camera.left = -7; key.shadow.camera.right = 7;
+key.shadow.camera.top = 7; key.shadow.camera.bottom = -7;
+key.shadow.bias = -0.0006; key.shadow.radius = 3;
+scene.add(key);
+const rim = new THREE.DirectionalLight(0x5b8def, 1.3); rim.position.set(-6, 4, -7); scene.add(rim);
+
+// 棋盘：带厚度和倒角感的底板 + 内凹圆槽
+const boardMat = new THREE.MeshStandardMaterial({ color:0x16203a, roughness:.55, metalness:.35 });
+const board = new THREE.Mesh(new THREE.BoxGeometry(7.4, .55, 7.4), boardMat);
+board.position.y = -.28; board.receiveShadow = true; scene.add(board);
+const boardEdge = new THREE.Mesh(new THREE.BoxGeometry(7.7, .12, 7.7),
+  new THREE.MeshStandardMaterial({ color:0x0d1424, roughness:.7, metalness:.2 }));
+boardEdge.position.y = -.55; boardEdge.receiveShadow = true; scene.add(boardEdge);
+
+const socketMat = new THREE.MeshStandardMaterial({ color:0x0a1120, roughness:.9, metalness:.1 });
+const ringMat = new THREE.MeshStandardMaterial({ color:0x3d5480, roughness:.35, metalness:.7 });
+for (let i=0;i<GRID;i++) for (let j=0;j<GRID;j++) {
+  const x = (i-2)*CELL, z = (j-2)*CELL;
+  const pit = new THREE.Mesh(new THREE.CylinderGeometry(.5,.42,.16,40,1,false), socketMat);
+  pit.position.set(x, .02, z); pit.receiveShadow = true; scene.add(pit);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(.52,.035,12,48), ringMat);
+  ring.rotation.x = Math.PI/2; ring.position.set(x, .06, z); ring.castShadow = true; scene.add(ring);
+}
+
+// 泛光：只让自发光部分溢出，做出"蕴含能量向外泄"的观感
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.42, 0.45, 0.92);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
+// 中局演示盘面
+const boardState = [
+  [0,0,3,0,0],
+  [0,2,0,4,0],
+  [1,0,5,0,2],
+  [0,3,0,0,0],
+  [6,0,0,2,0],
+];
+
+// 白名单：?model= 只接受这几个已知文件，避免任意路径读取
+const MODELS = {
+  base: '../assets/models/starcore/core-lv3/final.glb',
+  baseRaw: '../assets/models/starcore/core-lv3/cand-2.glb',
+  A1: '../assets/models/starcore-ab/A1.glb',
+  A2: '../assets/models/starcore-ab/A2.glb',
+  B1: '../assets/models/starcore-ab/B1.glb',
+  B2: '../assets/models/starcore-ab/B2.glb',
+  C1: '../assets/models/starcore-ab/C1.glb',
+};
+const pick = new URLSearchParams(location.search).get('model') || 'base';
+const MODEL_URL = MODELS[pick] || MODELS.base;
+
+const instances = [];
+let stats = null;
+
+new GLTFLoader().load(MODEL_URL, (gltf) => {
+  const src = gltf.scene;
+
+  // 归一化：以模型自身包围盒为准，居中 + 贴槽底，彻底消除"悬浮"和"忽大忽小"
+  const box = new THREE.Box3().setFromObject(src);
+  const size = box.getSize(new THREE.Vector3());
+  const center = box.getCenter(new THREE.Vector3());
+  const maxSpan = Math.max(size.x, size.y, size.z);
+
+  for (let i=0;i<GRID;i++) for (let j=0;j<GRID;j++) {
+    const lv = boardState[i][j];
+    if (!lv) continue;
+    const m = src.clone(true);
+    const col = new THREE.Color(COLORS[lv]);
+    m.traverse((o) => {
+      if (!o.isMesh) return;
+      o.castShadow = true; o.receiveShadow = false;
+      const mat = o.material.clone();
+      mat.color = new THREE.Color(0xffffff);          // 保留原贴图，不再把纹理乘成灰泥
+      mat.emissive = col;                               // 用发光色表达等级
+      mat.emissiveIntensity = 0.18 + lv * 0.10;
+      mat.metalness = Math.min(1, (mat.metalness ?? 0.4) + 0.15);
+      mat.roughness = Math.max(0.12, (mat.roughness ?? 0.6) - 0.18);
+      o.material = mat;
+    });
+    const k = (TIER_RADIUS[lv] * 2) / maxSpan;
+    // pivot 对齐几何中心：缩放、贴槽、自转都以此为准，彻底消除悬浮与忽大忽小
+    m.scale.setScalar(k);
+    m.position.set(-center.x * k, -center.y * k, -center.z * k);
+    const pivot = new THREE.Group();
+    pivot.add(m);
+    const socketTop = 0.10;
+    pivot.position.set((i-2)*CELL, socketTop + (size.y * k) / 2, (j-2)*CELL);
+    pivot.userData.spin = 0.3 + lv * 0.08;
+    pivot.userData.lv = lv;
+    scene.add(pivot);
+    instances.push(pivot);
+  }
+
+  composer.render();
+  stats = { tris: renderer.info.render.triangles, calls: renderer.info.render.calls };
+  pmrem.dispose();
+}, undefined, (e) => fail('GLB 加载失败: ' + (e?.message || e)));
+
+// 逐帧更新 HUD（三角面/draw call 在首帧后才有意义）
+let t0 = performance.now(), frames = 0, fps = 0;
+function loop() {
+  requestAnimationFrame(loop);
+  const t = performance.now();
+  for (const m of instances) m.rotation.y += 0.0035 * m.userData.spin;
+  renderer.info.reset();
+  composer.render();
+  frames++;
+  if (t - t0 > 1000) {
+    fps = Math.round(frames * 1000 / (t - t0));
+    frames = 0; t0 = t;
+    if (instances.length) {
+      const r = renderer.info.render;
+      const perf = performance.memory ? (performance.memory.usedJSHeapSize / 1048576).toFixed(0) + 'MB · ' : '';
+      hud.innerHTML =
+        `<b>合成星核 3D 预览</b> · 模型 <b>${pick}</b>（同一模型按等级着色/放大）<br>` +
+        `实例 ${instances.length} · 三角面 ${r.triangles.toLocaleString()} · draw calls ${r.calls}<br>` +
+        `FPS <b>${fps}</b> · ${perf}像素比 ${renderer.getPixelRatio()} · PCF 阴影 + RoomEnvironment + Bloom<br>` +
+        `等级半径 0.30→0.64 严格递增 · Bloom 0.42/thr 0.92（保守）`;
+    }
+  }
+}
+loop();
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  composer.setSize(innerWidth, innerHeight);
+});
+</script>
+</body>
+</html>

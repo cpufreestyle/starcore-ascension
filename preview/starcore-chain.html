@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>合成星核 — 等级链递进对比</title>
+<style>
+  html,body{margin:0;height:100%;background:#070b16;overflow:hidden;font-family:-apple-system,"PingFang SC",sans-serif}
+  #hud{position:fixed;left:12px;top:10px;color:#9fb3d9;font-size:12px;line-height:1.75;pointer-events:none;text-shadow:0 1px 4px #000}
+  #hud b{color:#e6efff}
+  #err{position:fixed;right:12px;top:10px;max-width:44%;color:#ff8b8b;font-size:12px;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<div id="hud">加载中…</div>
+<div id="err"></div>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+const hud = document.getElementById('hud');
+const err = document.getElementById('err');
+
+// 只接受 <等级id>:<候选号> 形式，路径由代码拼接，不接受任意输入
+const TIERS = {
+  'core-lv1': { lv: 1, color: '#5b8def', r: 0.30 },
+  'core-lv2': { lv: 2, color: '#4fd1c5', r: 0.34 },
+  'core-lv3': { lv: 3, color: '#68d391', r: 0.38 },
+  'core-lv4': { lv: 4, color: '#f6e05e', r: 0.43 },
+  'core-lv5': { lv: 5, color: '#f6ad55', r: 0.48 },
+  'core-lv6': { lv: 6, color: '#fc8181', r: 0.53 },
+  'core-lv7': { lv: 7, color: '#b794f4', r: 0.58 },
+  'core-lv8-rainbow': { lv: 8, color: '#f687b3', r: 0.64 },
+};
+const ASSET_V = 8;   // 资产更新后 +1：python http.server 无缓存头，浏览器会启发式缓存旧 GLB（实测踩过）
+const spec = (new URLSearchParams(location.search).get('ids') ||
+  'core-lv1:cand-1,core-lv4:cand-1,core-lv8-rainbow:cand-1');
+const jobs = spec.split(',').map(s => {
+  const [id, cand] = s.split(':');
+  if (!TIERS[id]) return null;
+  const c = /^(cand-[1-9]|final)$/.test(cand || '') ? cand : 'cand-1';
+  return { id, cand: c, url: `../assets/models/starcore/${id}/${c}.glb?v=${ASSET_V}`, ...TIERS[id] };
+}).filter(Boolean);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.info.autoReset = false;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x070b16);
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+const gap = jobs.length > 3 ? 1.25 : 1.55, x0 = -((jobs.length - 1) * gap) / 2;
+const span = Math.abs(2 * x0) + 1.6;
+const camera = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, 0.1, 100);
+camera.position.set(0, 1.9, Math.max(4.6, span * 0.95));
+camera.lookAt(0, 0.35, 0);
+
+scene.add(new THREE.HemisphereLight(0x8fb6ff, 0x0a0f1c, 0.6));
+const key = new THREE.DirectionalLight(0xffffff, 2.4); key.position.set(4, 8, 5); scene.add(key);
+const rim = new THREE.DirectionalLight(0x5b8def, 1.1); rim.position.set(-5, 3, -6); scene.add(rim);
+
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(14, 6),
+  new THREE.MeshStandardMaterial({ color: 0x0d1424, roughness: .8, metalness: .2 }));
+floor.rotation.x = -Math.PI / 2; scene.add(floor);
+
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.42, 0.45, 0.92));
+composer.addPass(new OutputPass());
+
+const items = [];
+let loaded = 0;
+
+jobs.forEach((j, idx) => {
+  const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(.55, .6, .1, 40),
+    new THREE.MeshStandardMaterial({ color: 0x1b2540, roughness: .5, metalness: .5 }));
+  pedestal.position.set(x0 + idx * gap, .05, 0);
+  scene.add(pedestal);
+
+  new GLTFLoader().load(j.url, (gltf) => {
+    const src = gltf.scene;
+    const box = new THREE.Box3().setFromObject(src);
+    const size = box.getSize(new THREE.Vector3());
+    const center = box.getCenter(new THREE.Vector3());
+    const k = (j.r * 2) / Math.max(size.x, size.y, size.z);
+    src.traverse(o => {
+      if (!o.isMesh) return;
+      const m = o.material.clone();
+      m.color = new THREE.Color(0xffffff);
+      m.emissive = new THREE.Color(j.color);
+      m.emissiveIntensity = 0.18 + j.lv * 0.10;
+      m.roughness = Math.max(.12, (m.roughness ?? .6) - .18);
+      o.material = m;
+    });
+    src.scale.setScalar(k);
+    src.position.set(-center.x * k, -center.y * k, -center.z * k);
+    const pivot = new THREE.Group();
+    pivot.add(src);
+    pivot.position.set(x0 + idx * gap, .10 + (size.y * k) / 2, 0);
+    scene.add(pivot);
+    items.push({ pivot, j, tris: (() => { let t = 0; src.traverse(o => o.isMesh && (t += o.geometry.index ? o.geometry.index.count / 3 : 0)); return t; })() });
+    loaded++;
+    if (loaded === jobs.length) report();
+  }, undefined, (e) => { err.textContent += `加载失败 ${j.url}: ${e?.message || e}\n`; loaded++; });
+});
+
+function report() {
+  hud.innerHTML = `<b>等级链递进对比</b> · ${items.length} 级 · 半径 ${Math.min(...items.map(i=>i.j.r)).toFixed(2)}→${Math.max(...items.map(i=>i.j.r)).toFixed(2)}<br>` +
+    items.map(it => `lv${it.j.lv} <b>${it.j.id}</b> ${it.j.cand} · 单模型 ${Math.round(it.tris).toLocaleString()} 面 · 发光 ${(0.18 + it.j.lv * .10).toFixed(2)}`).join('<br>') +
+    `<br>合计 ${renderer.info.render.triangles.toLocaleString()} 三角面（含 bloom pass）`;
+}
+
+let t0 = performance.now(), frames = 0;
+(function loop() {
+  requestAnimationFrame(loop);
+  for (const it of items) it.pivot.rotation.y += 0.004;
+  renderer.info.reset();
+  composer.render();
+  frames++;
+  if (performance.now() - t0 > 1000) {
+    const fps = Math.round(frames * 1000 / (performance.now() - t0));
+    frames = 0; t0 = performance.now();
+    if (items.length) hud.querySelector('b').textContent = `等级链递进对比（${fps} FPS）`;
+  }
+})();
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight);
+});
+</script>
+</body>
+</html>

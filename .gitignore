@@ -1,0 +1,31 @@
+# 构建产物与本地环境
+.DS_Store
+__pycache__/
+*.log
+node_modules/
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+
+# Unity
+[Ll]ibrary/
+[Tt]emp/
+[Oo]bj/
+[Bb]uild/
+[Bb]uilds/
+UserSettings/
+
+# 生成中间产物：候选 GLB 可由 scripts/tripo 管线重建，台账在 tripo.lock.json
+assets/models/**/cand-*.glb
+
+# 提审包（dist 是 gitignore 产物，改完源码需重打）
+dist/
+*.zip
+
+# 会话上传图（与项目无关）
+.qoder-input-images/
+
+# pico-cli 生成的 Agent 工具与技能，可用 `pico-cli project configure --platform spatial --yes` 重新生成
+spatial-app/.agents/
