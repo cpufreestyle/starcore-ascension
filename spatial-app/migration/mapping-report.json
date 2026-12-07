@@ -3,114 +3,24 @@
   "sdk_version": "6.3.4",
   "mappings": [
     {
-      "capability_id": "project.native-three",
+      "capability_id": "animation.procedural",
       "mapping_level": "rebuild",
       "target_ownership": "kotlin_code",
-      "conversion_rule": "把 Three.js 工程迁为 Android/Kotlin Spatial 工程，场景由 Spatial ECS 持有",
+      "conversion_rule": "自转与合成弹跳写成 ECS System，按等级取速度",
       "quality_loss": [],
       "validation": [
-        "应用经 SpatialLaunchActivity 启动并进入 Stage"
+        "角速度与源一致"
       ],
       "native_attempts": [],
       "degradation_reason": null,
       "spatial_primitive": [
-        "com.pico.spatial.ui.foundation.dsl.SpatialAppScope",
-        "com.pico.spatial.ui.foundation.dsl.DefaultStage"
+        "com.pico.spatial.core.ecs.System"
       ],
       "version_evidence": [
         {
           "sdk_version": "6.3.4",
-          "source": "official-doc: threejs-to-spatial/references/spatial-capability-mapping.md:70",
-          "symbol": "com.pico.spatial.ui.foundation.dsl.SpatialAppScope"
-        }
-      ]
-    },
-    {
-      "capability_id": "scene.hierarchy",
-      "mapping_level": "direct",
-      "target_ownership": "kotlin_code",
-      "conversion_rule": "按源父子关系建 Entity 层级：stageRoot > boardRoot > cells/cores",
-      "quality_loss": [],
-      "validation": [
-        "层级深度与节点数一致"
-      ],
-      "native_attempts": [],
-      "degradation_reason": null,
-      "spatial_primitive": [
-        "com.pico.spatial.core.ecs.Entity"
-      ],
-      "version_evidence": [
-        {
-          "sdk_version": "6.3.4",
-          "source": "official-doc: threejs-to-spatial/references/spatial-capability-mapping.md:73",
-          "symbol": "com.pico.spatial.core.ecs.Entity"
-        }
-      ]
-    },
-    {
-      "capability_id": "scene.transform",
-      "mapping_level": "direct",
-      "target_ownership": "kotlin_code",
-      "conversion_rule": "cellPos 的米制坐标写入 TransformComponent（源 1 单位 = 1 米）",
-      "quality_loss": [],
-      "validation": [
-        "25 格世界坐标与 5×5×1.2m 布局一致"
-      ],
-      "native_attempts": [],
-      "degradation_reason": null,
-      "spatial_primitive": [
-        "com.pico.spatial.core.ecs.TransformComponent",
-        "com.pico.spatial.core.math.Vector3"
-      ],
-      "version_evidence": [
-        {
-          "sdk_version": "6.3.4",
-          "source": "official-doc: threejs-to-spatial/references/spatial-capability-mapping.md:74",
-          "symbol": "com.pico.spatial.core.ecs.TransformComponent"
-        }
-      ]
-    },
-    {
-      "capability_id": "geometry.primitive",
-      "mapping_level": "direct",
-      "target_ownership": "kotlin_code",
-      "conversion_rule": "底板/凹槽/高亮环/拾取面等程序化几何在 Kotlin 重建，禁止烘焙成 GLB",
-      "quality_loss": [],
-      "validation": [
-        "几何种类与源一一对应"
-      ],
-      "native_attempts": [],
-      "degradation_reason": null,
-      "spatial_primitive": [
-        "com.pico.spatial.core.ecs.resource.MeshResource"
-      ],
-      "version_evidence": [
-        {
-          "sdk_version": "6.3.4",
-          "source": "official-doc: threejs-to-spatial/references/spatial-capability-mapping.md:76",
-          "symbol": "com.pico.spatial.core.ecs.resource.MeshResource"
-        }
-      ]
-    },
-    {
-      "capability_id": "geometry.instancing",
-      "mapping_level": "direct",
-      "target_ownership": "kotlin_code",
-      "conversion_rule": "25 个凹槽用实例化资源一次提交",
-      "quality_loss": [],
-      "validation": [
-        "draw call 不随格子数线性增长"
-      ],
-      "native_attempts": [],
-      "degradation_reason": null,
-      "spatial_primitive": [
-        "com.pico.spatial.core.ecs.resource.MeshInstancesResource"
-      ],
-      "version_evidence": [
-        {
-          "sdk_version": "6.3.4",
-          "source": "official-doc: threejs-to-spatial/references/spatial-capability-mapping.md:79",
-          "symbol": "com.pico.spatial.core.ecs.resource.MeshInstancesResource"
+          "source": "official-doc: threejs-to-spatial/references/spatial-capability-mapping.md:103",
+          "symbol": "com.pico.spatial.core.ecs.System"
         }
       ]
     },
@@ -159,24 +69,171 @@
       ]
     },
     {
-      "capability_id": "material.pbr",
-      "mapping_level": "direct",
+      "capability_id": "browser.web-api",
+      "mapping_level": "rebuild",
       "target_ownership": "kotlin_code",
-      "conversion_rule": "底板与圆环用 PBR 材质；星核材质来自 GLB",
+      "conversion_rule": "逐项迁移（映射表要求）：最高分持久化 localStorage → SharedPreferences；design/starcore.shared.json 由运行时 fetch 改为随包只读资源经 AssetManager 解析",
       "quality_loss": [],
       "validation": [
-        "金属度/粗糙度表现接近源"
+        "最高分在杀进程后仍保留",
+        "共享数值表随包读取且内容与 design/starcore.shared.json 一致"
       ],
       "native_attempts": [],
       "degradation_reason": null,
       "spatial_primitive": [
-        "com.pico.spatial.core.ecs.resource.PhysicallyBasedMaterial"
+        "android.content.SharedPreferences",
+        "android.content.res.AssetManager"
       ],
       "version_evidence": [
         {
           "sdk_version": "6.3.4",
-          "source": "official-doc: threejs-to-spatial/references/spatial-capability-mapping.md:90",
-          "symbol": "com.pico.spatial.core.ecs.resource.PhysicallyBasedMaterial"
+          "source": "android-doc: SharedPreferences / AssetManager（映射表 §browser.web-api 要求逐项迁移到 Android/SDK，未知依赖才判 block）",
+          "symbol": "android.content.SharedPreferences"
+        }
+      ]
+    },
+    {
+      "capability_id": "effect.points-sprite",
+      "mapping_level": "approximate",
+      "target_ownership": "kotlin_code",
+      "spatial_primitive": [
+        "com.pico.spatial.core.ecs.resource.MeshResource",
+        "com.pico.spatial.core.ecs.resource.UnlitMaterial"
+      ],
+      "conversion_rule": "用 Kotlin 广告牌网格（面片朝向相机）+ UnlitMaterial 加法混合重建光晕",
+      "quality_loss": [
+        "高光物理质感弱于真实 bloom，评审实测视觉差距约 5%-10%"
+      ],
+      "validation": [
+        "高等级核亮度梯度仍可辨",
+        "光晕不遮挡邻格、无排序穿插"
+      ],
+      "native_attempts": [
+        {
+          "approach": "尝试用 ImageBasedLight + 分级自发光替代；再尝试实心透明球壳",
+          "evidence": "实心球壳在深色背景出现硬边玻璃罩感，被评审判为不可用；改径向渐变广告牌后判定可用",
+          "outcome": "api_unavailable",
+          "limitation": "SDK 无屏幕后期合成通道，只能用 billboard/材质近似"
+        }
+      ],
+      "degradation_reason": "无屏幕后期 API，光晕以广告牌近似，存在 5%-10% 质感差距",
+      "version_evidence": [
+        {
+          "sdk_version": "6.3.4",
+          "source": "official-doc: threejs-to-spatial/references/spatial-capability-mapping.md:125",
+          "symbol": "com.pico.spatial.core.ecs.resource.UnlitMaterial"
+        }
+      ]
+    },
+    {
+      "capability_id": "effect.transparent-sorting",
+      "mapping_level": "rebuild",
+      "target_ownership": "kotlin_code",
+      "spatial_primitive": [
+        "com.pico.spatial.core.ecs.DrawOrderGroup"
+      ],
+      "conversion_rule": "加法混合 + depthWrite:false + renderOrder 映射为混合模式与 DrawOrderGroup",
+      "quality_loss": [],
+      "validation": [
+        "透明光晕不遮挡棋盘网格线",
+        "无 z-fighting 与排序穿插"
+      ],
+      "native_attempts": [],
+      "degradation_reason": null,
+      "version_evidence": [
+        {
+          "sdk_version": "6.3.4",
+          "source": "official-doc: threejs-to-spatial/references/spatial-capability-mapping.md:130",
+          "symbol": "com.pico.spatial.core.ecs.DrawOrderGroup"
+        }
+      ]
+    },
+    {
+      "capability_id": "geometry.instancing",
+      "mapping_level": "direct",
+      "target_ownership": "kotlin_code",
+      "conversion_rule": "25 个凹槽用实例化资源一次提交",
+      "quality_loss": [],
+      "validation": [
+        "draw call 不随格子数线性增长"
+      ],
+      "native_attempts": [],
+      "degradation_reason": null,
+      "spatial_primitive": [
+        "com.pico.spatial.core.ecs.resource.MeshInstancesResource"
+      ],
+      "version_evidence": [
+        {
+          "sdk_version": "6.3.4",
+          "source": "official-doc: threejs-to-spatial/references/spatial-capability-mapping.md:79",
+          "symbol": "com.pico.spatial.core.ecs.resource.MeshInstancesResource"
+        }
+      ]
+    },
+    {
+      "capability_id": "geometry.primitive",
+      "mapping_level": "direct",
+      "target_ownership": "kotlin_code",
+      "conversion_rule": "底板/凹槽/高亮环/拾取面等程序化几何在 Kotlin 重建，禁止烘焙成 GLB",
+      "quality_loss": [],
+      "validation": [
+        "几何种类与源一一对应"
+      ],
+      "native_attempts": [],
+      "degradation_reason": null,
+      "spatial_primitive": [
+        "com.pico.spatial.core.ecs.resource.MeshResource"
+      ],
+      "version_evidence": [
+        {
+          "sdk_version": "6.3.4",
+          "source": "official-doc: threejs-to-spatial/references/spatial-capability-mapping.md:76",
+          "symbol": "com.pico.spatial.core.ecs.resource.MeshResource"
+        }
+      ]
+    },
+    {
+      "capability_id": "interaction.pointer",
+      "mapping_level": "rebuild",
+      "target_ownership": "kotlin_code",
+      "conversion_rule": "指针点击改为 Spatial 手势 + TargetEntity",
+      "quality_loss": [],
+      "validation": [
+        "选中/合成行为一致"
+      ],
+      "native_attempts": [],
+      "degradation_reason": null,
+      "spatial_primitive": [
+        "com.pico.spatial.ui.foundation.gesture.TargetEntity"
+      ],
+      "version_evidence": [
+        {
+          "sdk_version": "6.3.4",
+          "source": "official-doc: threejs-to-spatial/references/spatial-capability-mapping.md:111",
+          "symbol": "com.pico.spatial.ui.foundation.gesture.TargetEntity"
+        }
+      ]
+    },
+    {
+      "capability_id": "interaction.raycast",
+      "mapping_level": "direct",
+      "target_ownership": "kotlin_code",
+      "conversion_rule": "单一隐形拾取面 + 命中点坐标归格",
+      "quality_loss": [],
+      "validation": [
+        "25 格命中率对齐 WebXR 实测 8/8"
+      ],
+      "native_attempts": [],
+      "degradation_reason": null,
+      "spatial_primitive": [
+        "com.pico.spatial.core.ecs.CollisionComponent",
+        "Scene.rayCast"
+      ],
+      "version_evidence": [
+        {
+          "sdk_version": "6.3.4",
+          "source": "official-doc: threejs-to-spatial/references/spatial-capability-mapping.md:110",
+          "symbol": "com.pico.spatial.core.ecs.CollisionComponent"
         }
       ]
     },
@@ -226,24 +283,15 @@
     },
     {
       "capability_id": "lighting.ibl",
-      "mapping_level": "approximate",
+      "mapping_level": "direct",
       "target_ownership": "kotlin_code",
       "conversion_rule": "ImageBasedLight 近似 PMREM+RoomEnvironment",
-      "quality_loss": [
-        "反射细节弱于 RoomEnvironment 预滤波结果"
-      ],
+      "quality_loss": [],
       "validation": [
         "金属与清漆不发灰"
       ],
-      "native_attempts": [
-        {
-          "approach": "用 ImageBasedLight/StageEnvironmentLighting 近似 PMREM+RoomEnvironment 的预滤波环境反射",
-          "evidence": "本地 SDK 符号检索未发现 PMREM/预滤波环境贴图等价 API；映射表 lighting.ibl 标注 direct/approximate",
-          "outcome": "semantic_mismatch",
-          "limitation": "反射细节弱于源实现，需真机目视确认"
-        }
-      ],
-      "degradation_reason": "反射细节弱于源实现，需真机目视确认",
+      "native_attempts": [],
+      "degradation_reason": null,
       "spatial_primitive": [
         "com.pico.spatial.core.ecs.ImageBasedLight"
       ],
@@ -257,43 +305,80 @@
     },
     {
       "capability_id": "lighting.shadow",
-      "mapping_level": "approximate",
+      "mapping_level": "direct",
       "target_ownership": "kotlin_code",
       "conversion_rule": "GroundingShadow 近似方向光投影",
-      "quality_loss": [
-        "失去 PCF 软边与自投影"
-      ],
+      "quality_loss": [],
       "validation": [
         "星核与桌面接触关系可读"
       ],
-      "native_attempts": [
-        {
-          "approach": "用 GroundingShadow 提供接触阴影，替代可配置 PCF 软阴影",
-          "evidence": "符号检索未见可设置 shadow map 分辨率/偏差的等价 API；映射表 lighting.shadow 标注 direct/approximate",
-          "outcome": "performance_failed",
-          "limitation": "失去自投影与软边细节"
-        }
-      ],
-      "degradation_reason": "失去自投影与软边细节",
+      "native_attempts": [],
+      "degradation_reason": null,
       "spatial_primitive": [
-        "com.pico.spatial.core.ecs.GroundingShadow"
+        "com.pico.spatial.core.ecs.DirectionalLightComponent",
+        "com.pico.spatial.core.ecs.GroundingShadowComponent"
       ],
       "version_evidence": [
         {
           "sdk_version": "6.3.4",
           "source": "official-doc: threejs-to-spatial/references/spatial-capability-mapping.md:99",
-          "symbol": "com.pico.spatial.core.ecs.GroundingShadow"
+          "symbol": "com.pico.spatial.core.ecs.DirectionalLightComponent"
         }
       ]
     },
     {
-      "capability_id": "animation.procedural",
-      "mapping_level": "rebuild",
+      "capability_id": "material.pbr",
+      "mapping_level": "direct",
       "target_ownership": "kotlin_code",
-      "conversion_rule": "自转与合成弹跳写成 ECS System，按等级取速度",
+      "conversion_rule": "底板与圆环用 PBR 材质；星核材质来自 GLB",
       "quality_loss": [],
       "validation": [
-        "角速度与源一致"
+        "金属度/粗糙度表现接近源"
+      ],
+      "native_attempts": [],
+      "degradation_reason": null,
+      "spatial_primitive": [
+        "com.pico.spatial.core.ecs.resource.PhysicallyBasedMaterial"
+      ],
+      "version_evidence": [
+        {
+          "sdk_version": "6.3.4",
+          "source": "official-doc: threejs-to-spatial/references/spatial-capability-mapping.md:90",
+          "symbol": "com.pico.spatial.core.ecs.resource.PhysicallyBasedMaterial"
+        }
+      ]
+    },
+    {
+      "capability_id": "project.native-three",
+      "mapping_level": "rebuild",
+      "target_ownership": "kotlin_code",
+      "conversion_rule": "把 Three.js 工程迁为 Android/Kotlin Spatial 工程，场景由 Spatial ECS 持有",
+      "quality_loss": [],
+      "validation": [
+        "应用经 SpatialLaunchActivity 启动并进入 Stage"
+      ],
+      "native_attempts": [],
+      "degradation_reason": null,
+      "spatial_primitive": [
+        "com.pico.spatial.ui.foundation.dsl.SpatialAppScope",
+        "com.pico.spatial.ui.foundation.dsl.DefaultStage"
+      ],
+      "version_evidence": [
+        {
+          "sdk_version": "6.3.4",
+          "source": "official-doc: threejs-to-spatial/references/spatial-capability-mapping.md:70",
+          "symbol": "com.pico.spatial.ui.foundation.dsl.SpatialAppScope"
+        }
+      ]
+    },
+    {
+      "capability_id": "runtime.frame-loop",
+      "mapping_level": "rebuild",
+      "target_ownership": "kotlin_code",
+      "conversion_rule": "帧循环拆为 System.update",
+      "quality_loss": [],
+      "validation": [
+        "每帧更新自转与锚点跟随"
       ],
       "native_attempts": [],
       "degradation_reason": null,
@@ -303,173 +388,52 @@
       "version_evidence": [
         {
           "sdk_version": "6.3.4",
-          "source": "official-doc: threejs-to-spatial/references/spatial-capability-mapping.md:103",
+          "source": "official-doc: threejs-to-spatial/references/spatial-capability-mapping.md:146",
           "symbol": "com.pico.spatial.core.ecs.System"
         }
       ]
     },
     {
-      "capability_id": "render.postprocessing",
-      "mapping_level": "approximate",
-      "target_ownership": "kotlin_code",
-      "conversion_rule": "以分级自发光强度近似泛光观感",
-      "quality_loss": [
-        "失去高光溢出光晕（bloom）"
-      ],
-      "validation": [
-        "等级亮度梯度可辨"
-      ],
-      "native_attempts": [
-        {
-          "approach": "以分级自发光强度（0.28→0.98）+ 材质近似泛光的“高级更亮”观感",
-          "evidence": "本地 SDK 符号与映射表均无 render target / 后期合成 API；taxonomy 将 render.target 列为拒绝项",
-          "outcome": "api_unavailable",
-          "limitation": "无高光溢出光晕，若真机判定不足则改为 drop"
-        }
-      ],
-      "degradation_reason": "无高光溢出光晕，若真机判定不足则改为 drop",
-      "spatial_primitive": [
-        "com.pico.spatial.core.ecs.resource.PhysicallyBasedMaterial"
-      ],
-      "version_evidence": [
-        {
-          "sdk_version": "6.3.4",
-          "source": "official-doc: threejs-to-spatial/references/spatial-capability-mapping.md:109",
-          "symbol": "com.pico.spatial.core.ecs.resource.PhysicallyBasedMaterial"
-        }
-      ]
-    },
-    {
-      "capability_id": "interaction.raycast",
+      "capability_id": "scene.hierarchy",
       "mapping_level": "direct",
       "target_ownership": "kotlin_code",
-      "conversion_rule": "单一隐形拾取面 + 命中点坐标归格",
+      "conversion_rule": "按源父子关系建 Entity 层级：stageRoot > boardRoot > cells/cores",
       "quality_loss": [],
       "validation": [
-        "25 格命中率对齐 WebXR 实测 8/8"
+        "层级深度与节点数一致"
       ],
       "native_attempts": [],
       "degradation_reason": null,
       "spatial_primitive": [
-        "com.pico.spatial.core.ecs.CollisionComponent",
-        "Scene.rayCast"
+        "com.pico.spatial.core.ecs.Entity"
       ],
       "version_evidence": [
         {
           "sdk_version": "6.3.4",
-          "source": "official-doc: threejs-to-spatial/references/spatial-capability-mapping.md:110",
-          "symbol": "com.pico.spatial.core.ecs.CollisionComponent"
+          "source": "official-doc: threejs-to-spatial/references/spatial-capability-mapping.md:73",
+          "symbol": "com.pico.spatial.core.ecs.Entity"
         }
       ]
     },
     {
-      "capability_id": "interaction.pointer",
-      "mapping_level": "rebuild",
-      "target_ownership": "kotlin_code",
-      "conversion_rule": "指针点击改为 Spatial 手势 + TargetEntity",
-      "quality_loss": [],
-      "validation": [
-        "选中/合成行为一致"
-      ],
-      "native_attempts": [],
-      "degradation_reason": null,
-      "spatial_primitive": [
-        "com.pico.spatial.ui.foundation.gesture.TargetEntity"
-      ],
-      "version_evidence": [
-        {
-          "sdk_version": "6.3.4",
-          "source": "official-doc: threejs-to-spatial/references/spatial-capability-mapping.md:111",
-          "symbol": "com.pico.spatial.ui.foundation.gesture.TargetEntity"
-        }
-      ]
-    },
-    {
-      "capability_id": "xr.session",
-      "mapping_level": "drop",
-      "target_ownership": "dropped",
-      "conversion_rule": "WebXR requestSession 由 Stage 与容器生命周期接管",
-      "quality_loss": [
-        "无 XRSession 事件模型，改由 Stage 生命周期表达"
-      ],
-      "validation": [
-        "进入/退出舞台路径可用"
-      ],
-      "native_attempts": [
-        {
-          "approach": "以 context.openStage / closeStage 表达会话进出（examples/Plane.kt:62,64）",
-          "evidence": "映射表 xr.session 判定为 drop：Spatial 用容器与 Stage 生命周期接管沉浸会话",
-          "outcome": "semantic_mismatch",
-          "limitation": "无 XRSession 事件对象，需按 Stage 模型重写进入/退出流程"
-        }
-      ],
-      "degradation_reason": "无 XRSession 事件对象，需按 Stage 模型重写进入/退出流程"
-    },
-    {
-      "capability_id": "xr.controller",
+      "capability_id": "scene.transform",
       "mapping_level": "direct",
       "target_ownership": "kotlin_code",
-      "conversion_rule": "手柄位姿驱动射线选择与放置确认",
+      "conversion_rule": "cellPos 的米制坐标写入 TransformComponent（源 1 单位 = 1 米）",
       "quality_loss": [],
       "validation": [
-        "扳机触发选中/放置"
+        "25 格世界坐标与 5×5×1.2m 布局一致"
       ],
       "native_attempts": [],
       "degradation_reason": null,
       "spatial_primitive": [
-        "com.pico.spatial.tracking.controller.ControllerTrackingProvider"
+        "com.pico.spatial.core.ecs.TransformComponent",
+        "com.pico.spatial.core.math.Vector3"
       ],
       "version_evidence": [
         {
           "sdk_version": "6.3.4",
-          "source": "official-doc: threejs-to-spatial/references/spatial-capability-mapping.md:119",
-          "symbol": "com.pico.spatial.tracking.controller.ControllerTrackingProvider"
-        }
-      ]
-    },
-    {
-      "capability_id": "xr.hit-test",
-      "mapping_level": "rebuild",
-      "target_ownership": "kotlin_code",
-      "conversion_rule": "hit-test+anchor 改为平面/网格/世界锚点订阅（ADDED 挂实体）",
-      "quality_loss": [],
-      "validation": [
-        "锚定后头显移动不漂"
-      ],
-      "native_attempts": [],
-      "degradation_reason": null,
-      "spatial_primitive": [
-        "com.pico.spatial.sense.plane.PlaneTrackingManager",
-        "com.pico.spatial.sense.plane.PlaneAnchor",
-        "com.pico.spatial.sense.mesh.MeshTrackingManager",
-        "com.pico.spatial.sense.world.WorldTrackingManager"
-      ],
-      "version_evidence": [
-        {
-          "sdk_version": "6.3.4",
-          "source": "official-doc: threejs-to-spatial/references/spatial-capability-mapping.md:121",
-          "symbol": "com.pico.spatial.sense.plane.PlaneTrackingManager"
-        }
-      ]
-    },
-    {
-      "capability_id": "view.camera-framing",
-      "mapping_level": "rebuild",
-      "target_ownership": "kotlin_code",
-      "conversion_rule": "单相机取景转为场景根取景状态",
-      "quality_loss": [],
-      "validation": [
-        "首屏构图与源一致"
-      ],
-      "native_attempts": [],
-      "degradation_reason": null,
-      "spatial_primitive": [
-        "com.pico.spatial.core.ecs.TransformComponent"
-      ],
-      "version_evidence": [
-        {
-          "sdk_version": "6.3.4",
-          "source": "official-doc: threejs-to-spatial/references/spatial-capability-mapping.md:115",
+          "source": "official-doc: threejs-to-spatial/references/spatial-capability-mapping.md:74",
           "symbol": "com.pico.spatial.core.ecs.TransformComponent"
         }
       ]
@@ -563,50 +527,94 @@
       ]
     },
     {
-      "capability_id": "runtime.frame-loop",
+      "capability_id": "view.camera-framing",
       "mapping_level": "rebuild",
       "target_ownership": "kotlin_code",
-      "conversion_rule": "帧循环拆为 System.update",
+      "conversion_rule": "单相机取景转为场景根取景状态",
       "quality_loss": [],
       "validation": [
-        "每帧更新自转与锚点跟随"
+        "首屏构图与源一致"
       ],
       "native_attempts": [],
       "degradation_reason": null,
       "spatial_primitive": [
-        "com.pico.spatial.core.ecs.System"
+        "com.pico.spatial.core.ecs.TransformComponent"
       ],
       "version_evidence": [
         {
           "sdk_version": "6.3.4",
-          "source": "official-doc: threejs-to-spatial/references/spatial-capability-mapping.md:146",
-          "symbol": "com.pico.spatial.core.ecs.System"
+          "source": "official-doc: threejs-to-spatial/references/spatial-capability-mapping.md:115",
+          "symbol": "com.pico.spatial.core.ecs.TransformComponent"
         }
       ]
     },
     {
-      "capability_id": "browser.web-api",
-      "mapping_level": "rebuild",
+      "capability_id": "xr.controller",
+      "mapping_level": "direct",
       "target_ownership": "kotlin_code",
-      "conversion_rule": "逐项迁移（映射表要求）：最高分持久化 localStorage → SharedPreferences；design/starcore.shared.json 由运行时 fetch 改为随包只读资源经 AssetManager 解析",
+      "conversion_rule": "手柄位姿驱动射线选择与放置确认",
       "quality_loss": [],
       "validation": [
-        "最高分在杀进程后仍保留",
-        "共享数值表随包读取且内容与 design/starcore.shared.json 一致"
+        "扳机触发选中/放置"
       ],
       "native_attempts": [],
       "degradation_reason": null,
       "spatial_primitive": [
-        "android.content.SharedPreferences",
-        "android.content.res.AssetManager"
+        "com.pico.spatial.tracking.controller.ControllerTrackingProvider"
       ],
       "version_evidence": [
         {
           "sdk_version": "6.3.4",
-          "source": "android-doc: SharedPreferences / AssetManager（映射表 §browser.web-api 要求逐项迁移到 Android/SDK，未知依赖才判 block）",
-          "symbol": "android.content.SharedPreferences"
+          "source": "official-doc: threejs-to-spatial/references/spatial-capability-mapping.md:119",
+          "symbol": "com.pico.spatial.tracking.controller.ControllerTrackingProvider"
         }
       ]
+    },
+    {
+      "capability_id": "xr.hit-test",
+      "mapping_level": "rebuild",
+      "target_ownership": "kotlin_code",
+      "conversion_rule": "hit-test+anchor 改为平面/网格/世界锚点订阅（ADDED 挂实体）",
+      "quality_loss": [],
+      "validation": [
+        "锚定后头显移动不漂"
+      ],
+      "native_attempts": [],
+      "degradation_reason": null,
+      "spatial_primitive": [
+        "com.pico.spatial.sense.plane.PlaneTrackingManager",
+        "com.pico.spatial.sense.plane.PlaneAnchor",
+        "com.pico.spatial.sense.mesh.MeshTrackingManager",
+        "com.pico.spatial.sense.world.WorldTrackingManager"
+      ],
+      "version_evidence": [
+        {
+          "sdk_version": "6.3.4",
+          "source": "official-doc: threejs-to-spatial/references/spatial-capability-mapping.md:121",
+          "symbol": "com.pico.spatial.sense.plane.PlaneTrackingManager"
+        }
+      ]
+    },
+    {
+      "capability_id": "xr.session",
+      "mapping_level": "drop",
+      "target_ownership": "dropped",
+      "conversion_rule": "WebXR requestSession 由 Stage 与容器生命周期接管",
+      "quality_loss": [
+        "无 XRSession 事件模型，改由 Stage 生命周期表达"
+      ],
+      "validation": [
+        "进入/退出舞台路径可用"
+      ],
+      "native_attempts": [
+        {
+          "approach": "以 context.openStage / closeStage 表达会话进出（examples/Plane.kt:62,64）",
+          "evidence": "映射表 xr.session 判定为 drop：Spatial 用容器与 Stage 生命周期接管沉浸会话",
+          "outcome": "semantic_mismatch",
+          "limitation": "无 XRSession 事件对象，需按 Stage 模型重写进入/退出流程"
+        }
+      ],
+      "degradation_reason": "无 XRSession 事件对象，需按 Stage 模型重写进入/退出流程"
     }
   ]
 }

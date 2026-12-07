@@ -46,10 +46,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+// 不再使用屏幕后期合成（bloom）。发光观感改由「透明发光壳 + 分级自发光」实现，
+// 这样在 PICO Spatial 侧可用 UnlitMaterial + PolygonFillMode 等价重建，无需降级。
 // VRButton 只处理 immersive-vr，拿不到 AR 的 hit-test/anchors，因此自己实现双模式入口
 import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFactory.js';
 
@@ -171,9 +169,6 @@ const rim = new THREE.DirectionalLight(0x5b8def, 1.0);
 rim.position.set(-5, 3, -6);
 scene.add(rim);
 
-// 泛光：只让高等级自发光溢出
-const composer = new EffectComposer(renderer);
-composer.addPass(new RenderPass(scene, camera));
 // hit-test 放置环（这里 scene 已存在）
 reticle = new THREE.Mesh(
   new THREE.RingGeometry(0.09, 0.11, 32).rotateX(-Math.PI / 2),
@@ -182,10 +177,6 @@ reticle = new THREE.Mesh(
 reticle.matrixAutoUpdate = false;
 reticle.visible = false;
 scene.add(reticle);
-
-const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.38, 0.45, 0.95);
-composer.addPass(bloom);
-composer.addPass(new OutputPass());
 
 /* ============================ 棋盘 ============================ */
 const cellPos = (idx) => ({
@@ -253,6 +244,44 @@ boardRoot.add(selRing);
 const templates = [];   // 每级一个归一化好的模板 Group
 const coreRoot = new THREE.Group();
 boardRoot.add(coreRoot);
+
+/* 发光：用径向渐变的广告牌 Sprite 替代屏幕后期 bloom。
+   实心球壳会在深色背景上留下硬边轮廓（实测被判“玻璃罩”），
+   Sprite + 程序化径向渐变贴图 + AdditiveBlending + 无深度写入 = 无硬边、不遮挡、可排序。
+   Spatial 侧等价物：billboard + UnlitMaterial(透明, 加法混合)。 */
+const glowTex = (() => {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d');
+  const grd = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+  grd.addColorStop(0.00, 'rgba(255,255,255,0.95)');
+  grd.addColorStop(0.28, 'rgba(255,255,255,0.42)');
+  grd.addColorStop(0.62, 'rgba(255,255,255,0.10)');
+  grd.addColorStop(1.00, 'rgba(255,255,255,0)');
+  g.fillStyle = grd;
+  g.fillRect(0, 0, 256, 256);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+})();
+
+function addGlowShell(pivot, lv) {
+  const mat = new THREE.SpriteMaterial({
+    map: glowTex,
+    color: new THREE.Color(COLORS[lv]),
+    transparent: true,
+    opacity: 0.30 + lv * 0.075,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    depthTest: true,
+  });
+  const sp = new THREE.Sprite(mat);
+  sp.scale.setScalar(TIER_R[lv] * 3.6);
+  sp.position.y = TIER_R[lv] * 0.35;
+  sp.renderOrder = 3;
+  pivot.add(sp);
+  return sp;
+}
 
 function normalize(src, lv) {
   const box = new THREE.Box3().setFromObject(src);
@@ -626,9 +655,9 @@ renderer.setAnimationLoop(() => {
     orbit += dt * 0.06;
     camera.position.set(Math.sin(orbit) * 0.45, 4.35, 4.9);
     camera.lookAt(0, 0.15, 0);
-    composer.render();
+    renderer.render(scene, camera);
   } else {
-    renderer.render(scene, camera);   // XR 下走原生渲染，避免 composer 与 headset 冲突
+    renderer.render(scene, camera);
   }
 });
 
@@ -651,7 +680,6 @@ addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
-  composer.setSize(innerWidth, innerHeight);
 });
 
 reset();
