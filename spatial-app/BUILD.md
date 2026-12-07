@@ -62,6 +62,48 @@ python3 .agents/skills/spatial-quality-review/scripts/check_spatial_code.py \
 所以只要模拟器起来，`migration/verification-plan.json` 里的平面锚定与交互项
 可在本机验收，不必全压给朋友真机。当前被上面的 Vulkan 崩溃挡住。
 
+## 已排除的自救路径（均实测）
+
+### 1. 升级模拟器 / SDK 系列 —— 无包可升
+
+`pico-cli` 按地区自动选源（本机解析为 `cn`），逐个版本号探测（解析失败即返回，不触发下载）：
+
+```
+6.3.1  -> Failed to find artifact information
+6.4    -> Failed to find artifact information
+6.5 ~ 6.10 -> Failed to find artifact information
+```
+
+即 **6.3.0 是当前源上唯一发布的模拟器 bundle**，也正是 `project compat` 判定的
+`Target series: 6.3 / runtime/emulator 6.3.0 COMPATIBLE` 所对应的那个版本。
+去掉代理环境变量重试，区域仍解析为 cn，结果相同。
+所以「升 SDK 换模拟器修 Vulkan」这条路不存在。
+
+### 2. 拿非 PICO 安卓设备代跑 —— 硬绑定 PICO OS
+
+在实体机 SM-S9380（Android 17）上 `adb install` 成功，`am start` 也起了窗口，但随即：
+
+```
+E/SpatialPack: Failed to register spatial containers during SpatialApp initialization.
+  java.lang.NoClassDefFoundError: Lcom/spatial/app/SpatialContainerInfo;
+  java.lang.NoClassDefFoundError: Lcom/pico/spatial/foundation/extensions/applog/StatisticsReporter;
+E/AndroidRuntime: FATAL EXCEPTION: main
+```
+
+这两个类由 PICO OS 框架侧提供，不在 APK 的 dex 路径里 —— Spatial 应用没有任何
+非 PICO 回退路径。测试包已从该设备卸载。
+
+### 3. 改 AVD 渲染配置 —— 空转
+
+`pico-cli` 在命令行硬传 `-gpu angle_indirect -feature GuestAngle,GuestUsesAngle,VulkanNativeSwapchain`，
+命令行优先级高于 AVD `config.ini`，因此改 `hw.gpu.mode` 无效；
+绕过 CLI 直接起模拟器则因缺少其注入的运行时环境而静默退出。
+
+## 结论：运行时画面只有两条路
+
+1. 朋友的 PICO 真机（清单见 `DEVICE_TEST.md`）；
+2. Windows + NVIDIA（原生 Vulkan，不经 MoltenVK 的 Metal 互操作，官方支持该平台）。
+
 ## 尚未验证
 
 平面锚定 / `openStage` 的运行时行为无法在本机模拟器验证，需要朋友手上的 PICO 真机
@@ -114,5 +156,5 @@ Metal ↔ Vulkan 外部内存句柄失败——这是 MoltenVK 在 Apple Silicon
 | 规则引擎 | `:app:testDebugUnitTest` | 10 通过 0 失败 |
 | SDK 用法事实 | `check_spatial_code.py` | 零发现 |
 | 可编译/可打包 | `:app:compileDebugKotlin` / `:app:assembleDebug` | 通过，APK 49.0MB |
-| 运行时画面 | 模拟器 / 真机 | **受阻**：模拟器崩溃，待真机 |
+| 运行时画面 | 模拟器 / 真机 | **受阻**：模拟器 Vulkan 崩溃且无更新包；非 PICO 设备硬缺系统类，见上 |
 
