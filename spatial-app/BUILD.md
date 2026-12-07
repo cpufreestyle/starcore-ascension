@@ -46,6 +46,22 @@ python3 .agents/skills/spatial-quality-review/scripts/check_spatial_code.py \
 - `registerSystem<T>()` 必须有配对的 `unregisterSystem<T>()`（规则 ECS-06）。
 - GLB 等资源要在 Gradle 里配 `noCompress`（规则 RES-09），否则加载失败。
 
+## 模拟器能验什么（官方文档更正）
+
+此前假设「模拟器没有真实场景理解，平面锚定必须真机验证」是**错误的**。
+按 PICO 官方文档（`developer-cn.picoxr.com/document/pico-unity-quickstart/pico-emulator/`
+与 PICO OS 6 FAQ），PICO Emulator 运行完整 PICO OS 6 镜像，支持：
+
+- 平面检测、空间锚点、场景标定、空间网格、视频透视（MR 模拟）
+- 眼手交互 / 手柄交互模拟，键盘映射为手柄按键
+- UI 调试可视化：性能数据、包围盒、碰撞体、坐标轴模式
+
+`pico-cli emulator config set background livingroom_day` 是切 MR 虚拟环境的入口
+（需模拟器在跑，它连的是 127.0.0.1:20178 的测试服务）。
+
+所以只要模拟器起来，`migration/verification-plan.json` 里的平面锚定与交互项
+可在本机验收，不必全压给朋友真机。当前被上面的 Vulkan 崩溃挡住。
+
 ## 尚未验证
 
 平面锚定 / `openStage` 的运行时行为无法在本机模拟器验证，需要朋友手上的 PICO 真机
@@ -59,9 +75,37 @@ ERROR | Failed to unbox VkDeviceMemory 0x...
 FATAL | FATAL in validateRequiredHandle, err code: 4300000000: performBindImageMemory:memory
 ```
 
-`hw.gpu.mode` 从 `auto` 改 `swiftshader_indirect` 后崩溃点完全相同，
-说明不是渲染后端选择问题，而是该模拟器版本在当前 macOS（27.3 / arm64）上的 Vulkan 路径不可用。
-`pico-cli emulator start` 不暴露 GPU 参数，只能改 AVD `config.ini`（已试并还原）。
+`hw.gpu.mode` 从 `auto` 改 `swiftshader_indirect` 后崩溃点完全相同。
+**已定位原因**：pico-cli 在命令行上硬传参数，优先级高于 AVD ini，所以改 ini 是空转：
+
+```
+Emulator arguments: [.../emulator] [-avd] [Pico] [-gpu] [angle_indirect]
+  [-allow-host-audio] [-writable-system]
+  [-feature] [GuestAngle,GuestUsesAngle,VulkanNativeSwapchain]
+```
+
+崩溃上下文（`pico-cli emulator dump-logs` 取到）：
+
+```
+Graphics Adapter Vendor MoltenVK
+Graphics API Version  Vulkan 1.1.0 MoltenVK (Vendor 0x106b) Apple M5
+useVulkanComposition: true / useVulkanNativeSwapchain: true / guestVulkanOnly: true
+Created VkInstance/VkDevice for com.pico.xr.openxr_runtime
+Created VkInstance/VkDevice for com.pico.mrservice
+ERROR Failed to unbox VkImage / VkDeviceMemory
+FATAL validateRequiredHandle: performBindImageMemory:memory
+```
+
+即 VkDevice 建好之后、MR 服务/OpenXR 运行时导入宿主图像时，
+Metal ↔ Vulkan 外部内存句柄失败——这是 MoltenVK 在 Apple Silicon 上的薄弱互操作路径，
+不是硬件不达标（本机 Apple M5 / 24GB / macOS 27.3，官方要求为 macOS 14+ / 16GB / M1 Pro+，全部超出）。
+
+结论：换渲染后端需要绕开 pico-cli 直接起模拟器；直接起会缺 CLI 注入的运行时环境，
+实测启动后静默退出。因此本机短期无解，需以下之一：
+1. 真机（APK 是标准安卓包，`adb install` 即可）；
+2. Windows + NVIDIA（走原生 Vulkan，不经 Metal 互操作，官方支持该平台）；
+3. PICO 修复该互操作路径的模拟器版本。
+
 
 因此目前的本地验证边界是：
 
