@@ -448,6 +448,31 @@ hudPanel.position.set(0, 1.55, -0.15);
 hudPanel.visible = false;
 boardRoot.add(hudPanel);
 
+// 场景内退出按钮：VR 会话里没有 DOM，浏览器地址栏也点不到，
+// 没有它就只能靠系统菜单退出。挂在 HUD 面板下缘，与面板同变换，
+// 所以 AR 放置后仍浮在棋盘上方、始终朝向用户。
+const exitBtnTex = (() => {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 96;
+  const g = c.getContext('2d');
+  g.fillStyle = 'rgba(28,42,74,.92)';
+  g.beginPath(); g.roundRect(0, 0, 256, 96, 24); g.fill();
+  g.strokeStyle = 'rgba(150,190,250,.5)'; g.lineWidth = 3; g.stroke();
+  g.fillStyle = '#eaf2ff'; g.textAlign = 'center';
+  g.font = '500 44px -apple-system, "PingFang SC", sans-serif';
+  g.fillText('退出', 128, 62);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+})();
+const exitBtn = new THREE.Mesh(
+  new THREE.PlaneGeometry(0.46, 0.17),
+  new THREE.MeshBasicMaterial({ map: exitBtnTex, transparent: true, depthTest: false })
+);
+exitBtn.position.set(0.98, -0.46, 0.01);
+exitBtn.renderOrder = 8;
+hudPanel.add(exitBtn);
+
 function drawHud() {
   const c = hudCtx;
   c.clearRect(0, 0, hudCanvas.width, hudCanvas.height);
@@ -700,9 +725,14 @@ const ctrlFactory = new XRControllerModelFactory();
 for (let i = 0; i < 2; i++) {
   const c = renderer.xr.getController(i);
   c.addEventListener('select', () => {
+    probeEvt('select', { mode: xrState.mode, placed: xrState.placed });
+    // 退出按钮优先：它不在棋盘拾取平面上，必须单独测
+    setRayFrom(c);
+    if (raycaster.intersectObject(exitBtn, false).length) { endXRSession(); return; }
     if (xrState.mode === 'ar' && !xrState.placed) { placeBoardAtReticle(); return; }
     const idx = pickFromController(c);
     if (idx >= 0) tap(idx);
+    else probeEvt('pick_miss', rayDiag(c));
   });
   const lineGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, -1)]);
   const line = new THREE.Line(lineGeo, new THREE.LineBasicMaterial({ color: 0x9fd0ff }));
@@ -750,11 +780,33 @@ function placeBoardAtReticle() {
 }
 
 const tmpMat = new THREE.Matrix4();
-function pickFromController(controller) {
+function setRayFrom(controller) {
   tmpMat.identity().extractRotation(controller.matrixWorld);
   raycaster.ray.origin.setFromMatrixPosition(controller.matrixWorld);
-  raycaster.ray.direction.set(0, 0, -1).applyMatrix4(tmpMat);
+  raycaster.ray.direction.set(0, 0, -1).applyMatrix4(tmpMat).normalize();
+}
+function pickFromController(controller) {
+  setRayFrom(controller);
   return pickFromRaycaster();
+}
+// 射线没打中时把几何信息回报出来：是事件没到、还是射线偏了、还是棋盘不在射线路径上，
+// 三种成因在日志里可以直接区分开，不靠猜。
+function rayDiag(controller) {
+  const o = raycaster.ray.origin, d = raycaster.ray.direction;
+  const p = new THREE.Vector3(); pickPlane.getWorldPosition(p);
+  const r3 = (v) => [+v.x.toFixed(2), +v.y.toFixed(2), +v.z.toFixed(2)];
+  return {
+    ray: { o: r3(o), d: r3(d) },
+    plane: r3(p),
+    board: r3(xrGroup.position),
+    vis: xrGroup.visible && boardRoot.visible,
+    ctrlMatrixValid: !!controller.matrixWorld.elements,
+  };
+}
+function endXRSession() {
+  probeEvt('exit_request', {});
+  const s = renderer.xr.getSession?.();
+  if (s) s.end();
 }
 
 /* ============================ 主循环 ============================ */
