@@ -144,6 +144,10 @@ async function enterXR(mode) {
   session.addEventListener('end', () => {
     xrState.mode = null; xrState.placed = false;
     xrState.hitTestSource = null; xrState.anchor = null;
+    // 退出会话时清掉调整态与面板，否则下次进入会带着上次的偏移和可见性
+    xrState.adjust = false; xrState.dragging = false;
+    if (typeof resetAdjust === 'function') resetAdjust();
+    adjPanel.visible = false;
     reticle.visible = false;
     scene.background = new THREE.Color(0x070b16);
     xrGroup.visible = true;
@@ -500,7 +504,141 @@ moveBtn.position.set(0.34, -0.46, 0.01);
 moveBtn.renderOrder = 8;
 hudPanel.add(moveBtn);
 
+// 「调整」入口：放置完成后进入微调模式（拖拽/旋转/升降/缩放）
+const adjustBtnTex = (() => {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 96;
+  const g = c.getContext('2d');
+  g.fillStyle = 'rgba(28,42,74,.92)';
+  g.beginPath(); g.roundRect(0, 0, 256, 96, 24); g.fill();
+  g.strokeStyle = 'rgba(150,190,250,.5)'; g.lineWidth = 3; g.stroke();
+  g.fillStyle = '#eaf2ff'; g.textAlign = 'center';
+  g.font = '500 44px -apple-system, "PingFang SC", sans-serif';
+  g.fillText('调整', 128, 62);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+})();
+const adjustBtn = new THREE.Mesh(
+  new THREE.PlaneGeometry(0.46, 0.17),
+  new THREE.MeshBasicMaterial({ map: adjustBtnTex, transparent: true, depthTest: false })
+);
+adjustBtn.position.set(-0.34, -0.46, 0.01);
+adjustBtn.renderOrder = 8;
+hudPanel.add(adjustBtn);
+
+/* ---------- MR 放置后的微调 ----------
+   WebXR 的 anchor 不可变，所以调整不能改动锚点，只能在锚点位姿之上
+   叠加一层本地偏移（base ∘ offset）。这样既保住"钉在现实世界"的稳定性，
+   又允许玩家把棋盘挪到舒服的位置。 */
+xrState.adjust = false;
+xrState.dragging = false;
+xrState.base = { pos: new THREE.Vector3(0, 0, 0), quat: new THREE.Quaternion(), scale: 1 };
+xrState.off = { x: 0, y: 0, z: 0, yaw: 0, scale: 1 };
+
+function resetAdjust() {
+  xrState.off.x = xrState.off.y = xrState.off.z = xrState.off.yaw = 0;
+  xrState.off.scale = 1;
+}
+
+const _bpos = new THREE.Vector3();
+const _bquat = new THREE.Quaternion();
+const _bscl = new THREE.Vector3();
+const _yawQ = new THREE.Quaternion();
+const _upAxis = new THREE.Vector3(0, 1, 0);
+
+// 棋盘最终变换 = 锚点位姿（无锚点则退回放置时的绝对位姿）∘ 本地偏移
+function boardBase(outPos, outQuat) {
+  const refSpace = renderer.xr.getReferenceSpace();
+  const ap = xrState.anchor && refSpace ? xrState.anchor.getPose(refSpace) : null;
+  if (ap) {
+    new THREE.Matrix4().fromArray(ap.transform.matrix).decompose(outPos, outQuat, _bscl);
+  } else {
+    outPos.copy(xrState.base.pos);
+    outQuat.copy(xrState.base.quat);
+  }
+}
+
+function applyBoardTransform() {
+  const o = xrState.off;
+  boardBase(_bpos, _bquat);
+  xrGroup.position.set(_bpos.x + o.x, _bpos.y + o.y, _bpos.z + o.z);
+  _yawQ.setFromAxisAngle(_upAxis, o.yaw);
+  xrGroup.quaternion.copy(_bquat).multiply(_yawQ);
+  xrGroup.scale.setScalar((xrState.base.scale || 1) * o.scale);
+}
+
+/* 调整面板挂在 scene 而不是 xrGroup：AR 下 xrGroup 被缩到 ~0.16，
+   挂在里面的按钮会变成 4cm 见方，射线几乎瞄不到。scene 空间保持真实尺寸。 */
+const adjPanel = new THREE.Group();
+adjPanel.visible = false;
+scene.add(adjPanel);
+const adjTargets = [];
+function adjLabelTex(text, hex) {
+  const c = document.createElement('canvas');
+  c.width = 192; c.height = 96;
+  const g = c.getContext('2d');
+  g.fillStyle = 'rgba(22,34,62,.94)';
+  g.beginPath(); g.roundRect(0, 0, 192, 96, 20); g.fill();
+  g.strokeStyle = 'rgba(150,190,250,.45)'; g.lineWidth = 3; g.stroke();
+  g.fillStyle = hex; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = '600 46px -apple-system, "PingFang SC", sans-serif';
+  g.fillText(text, 96, 52);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+function addAdjBtn(text, col, row, idx, fn) {
+  const w = 0.19, gap = 0.03;
+  const m = new THREE.Mesh(
+    new THREE.PlaneGeometry(w, w * 0.5),
+    new THREE.MeshBasicMaterial({ map: adjLabelTex(text, col), transparent: true, depthTest: false })
+  );
+  m.position.set((idx - 1.5) * (w + gap), -row * (w * 0.5 + gap), 0);
+  m.renderOrder = 10;
+  adjPanel.add(m);
+  adjTargets.push({ mesh: m, run: fn });
+  return m;
+}
+const STEP_YAW = Math.PI / 12, STEP_H = 0.05;
+addAdjBtn('⟲', '#bfe4ff', 0, 0, () => { xrState.off.yaw -= STEP_YAW; applyBoardTransform(); });
+addAdjBtn('⟳', '#bfe4ff', 0, 1, () => { xrState.off.yaw += STEP_YAW; applyBoardTransform(); });
+addAdjBtn('↑', '#bfe4ff', 0, 2, () => { xrState.off.y += STEP_H; applyBoardTransform(); });
+addAdjBtn('↓', '#bfe4ff', 0, 3, () => { xrState.off.y -= STEP_H; applyBoardTransform(); });
+addAdjBtn('－', '#ffd6a8', 1, 0, () => { xrState.off.scale *= 0.85; applyBoardTransform(); });
+addAdjBtn('＋', '#ffd6a8', 1, 1, () => { xrState.off.scale *= 1.18; applyBoardTransform(); });
+addAdjBtn('重置', '#ffd6a8', 1, 2, () => { resetAdjust(); applyBoardTransform(); toast('已回到锚点原位'); });
+addAdjBtn('完成', '#c8f5d8', 1, 3, () => toggleAdjust(false));
+
+function toggleAdjust(on) {
+  if (on && !xrState.placed) { toast('先把棋盘放置到平面上，再进调整'); return; }
+  xrState.adjust = on;
+  adjPanel.visible = on;
+  if (on) { toast('按住扳机拖动可平移棋盘，摇杆外的按钮管旋转/升降/缩放'); clearSelection(); }
+}
+
+// UI 命中测试：three 的 Raycaster 不会因为父节点隐藏就跳过子节点，
+// 所以必须显式判可见，否则"完成"之后调整面板仍能隔着空气被点到。
+function pickUI(controller) {
+  setRayFrom(controller);
+  const list = [];
+  if (hudPanel.visible) for (const u of uiTargets) if (u.mesh.visible) list.push(u);
+  if (adjPanel.visible) for (const u of adjTargets) if (u.mesh.visible) list.push(u);
+  if (!list.length) return null;
+  const hit = raycaster.intersectObjects(list.map((u) => u.mesh), false)[0];
+  return hit ? list.find((u) => u.mesh === hit.object) : null;
+}
+
+const dragPlane = new THREE.Plane();
+const _hitP = new THREE.Vector3();
+const _panelPos = new THREE.Vector3();
+const _camPos = new THREE.Vector3();
+const _tmpBPos = new THREE.Vector3();
+const _tmpBQ = new THREE.Quaternion();
+xrState.grab = { x: 0, z: 0 };
+
 const uiTargets = [
+  { mesh: adjustBtn, run: () => toggleAdjust(true) },
   { mesh: moveBtn, run: () => startReposition() },
   { mesh: exitBtn, run: () => endXRSession() },
 ];
@@ -807,16 +945,31 @@ for (let i = 0; i < 2; i++) {
   const c = renderer.xr.getController(i);
   controllers.push(c);
   c.addEventListener('select', () => {
-    probeEvt('select', { mode: xrState.mode, placed: xrState.placed });
-    // UI 面片优先：它们不在棋盘拾取平面上，必须单独测
-    setRayFrom(c);
-    const uiHit = raycaster.intersectObjects(uiTargets.map((u) => u.mesh), false)[0];
-    if (uiHit) { uiTargets.find((u) => u.mesh === uiHit.object).run(); return; }
+    probeEvt('select', { mode: xrState.mode, placed: xrState.placed, adjust: xrState.adjust });
+    const ui = pickUI(c);
+    if (ui) { ui.run(); return; }
+    if (xrState.adjust) return;   // 调整模式下点按不触发合成，避免误合
     if (xrState.mode === 'ar' && !xrState.placed) { placeBoardAtReticle(); return; }
     const idx = pickFromController(c);
     if (idx >= 0) tap(idx);
     else probeEvt('pick_miss', rayDiag(c));
   });
+  c.addEventListener('selectstart', () => {
+    if (!xrState.adjust || !xrState.placed) return;
+    if (pickUI(c)) return;          // 点的是按钮，不是拖棋盘
+    setRayFrom(c);
+    boardBase(_tmpBPos, _tmpBQ);
+    dragPlane.setFromNormalAndCoplanarPoint(_upAxis, _tmpBPos);
+    if (raycaster.ray.intersectPlane(dragPlane, _hitP)) {
+      // 记住抓取相对点，否则一按下去棋盘会瞬移到射线处
+      xrState.grab.x = _tmpBPos.x + xrState.off.x - _hitP.x;
+      xrState.grab.z = _tmpBPos.z + xrState.off.z - _hitP.z;
+    } else {
+      xrState.grab.x = xrState.grab.z = 0;
+    }
+    xrState.dragging = true;
+  });
+  c.addEventListener('selectend', () => { xrState.dragging = false; });
   const lineGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, -1)]);
   const line = new THREE.Line(lineGeo, new THREE.LineBasicMaterial({ color: 0x9fd0ff }));
   line.scale.z = 6;
@@ -830,6 +983,9 @@ for (let i = 0; i < 2; i++) {
 }
 function startReposition() {
   if (xrState.mode !== 'ar') { toast('「移动位置」仅在 MR（透视）模式下可用'); return; }
+  xrState.adjust = false;
+  adjPanel.visible = false;
+  xrState.dragging = false;
   xrState.placed = false;
   xrGroup.visible = true;
   reticle.visible = false;   // 下一帧由 hit-test 结果重新点亮
@@ -851,6 +1007,11 @@ function placeBoardAtReticle() {
   xrGroup.position.copy(pos);
   xrGroup.quaternion.copy(quat);
   xrGroup.scale.setScalar(AR_SCALE);
+  // 记下这组"绝对位姿"作为无锚点时的基准；有锚点时改用锚点位姿
+  xrState.base.pos.copy(pos);
+  xrState.base.quat.copy(quat);
+  xrState.base.scale = AR_SCALE;
+  resetAdjust();
   xrGroup.visible = true;
   hudPanel.visible = true;
   xrState.placed = true;
@@ -1263,11 +1424,38 @@ renderer.setAnimationLoop((t) => {
         if (pose) { reticle.visible = true; reticle.matrix.fromArray(pose.transform.matrix); }
       } else reticle.visible = false;
     }
-    if (xrState.anchor && refSpace) {
-      const ap = xrState.anchor.getPose(refSpace);
-      if (ap) {
-        const m = new THREE.Matrix4().fromArray(ap.transform.matrix);
-        m.decompose(xrGroup.position, xrGroup.quaternion, new THREE.Vector3());
+    // 拖拽平移：射线 ∩ 过锚点底面的水平面。锚点不可变，因此只改本地偏移，
+    // 锚点继续负责"钉在现实世界"，偏移负责玩家想要的微调。
+    if (xrState.adjust && xrState.dragging) {
+      boardBase(_tmpBPos, _tmpBQ);
+      dragPlane.setFromNormalAndCoplanarPoint(_upAxis, _tmpBPos);
+      for (const c of controllers) {
+        if (!c.visible) continue;
+        setRayFrom(c);
+        if (raycaster.ray.intersectPlane(dragPlane, _hitP)) {
+          xrState.off.x = _hitP.x - _tmpBPos.x + xrState.grab.x;
+          xrState.off.z = _hitP.z - _tmpBPos.z + xrState.grab.z;
+        }
+        break;
+      }
+    }
+    applyBoardTransform();
+    if (xrState.adjust) {
+      xrGroup.getWorldPosition(_panelPos);
+      // 面板浮在棋盘上方、朝用户一侧偏一点，并始终正对佩戴者
+      const cam = renderer.xr.getCamera?.();
+      if (cam) {
+        cam.getWorldPosition(_camPos);
+        const dx = _camPos.x - _panelPos.x, dz = _camPos.z - _panelPos.z;
+        const len = Math.hypot(dx, dz) || 1;
+        adjPanel.position.set(
+          _panelPos.x + (dx / len) * 0.34,
+          _panelPos.y + 0.3,
+          _panelPos.z + (dz / len) * 0.34
+        );
+        adjPanel.lookAt(_camPos);
+      } else {
+        adjPanel.position.set(_panelPos.x, _panelPos.y + 0.3, _panelPos.z);
       }
     }
   }
@@ -1337,6 +1525,18 @@ if (new URLSearchParams(location.search).get('debug')) {
     boardRoot, camera, cellPos, tap, renderer, scene,
     hintCount: () => hints.filter((h) => h.visible).length,
     popCount: () => pops.filter((p) => p.life > 0).length,
+    // 调整系统可测钩子：偏移与最终变换是否真的复合正确
+    setBase: (x, y, z, s) => {
+      xrState.anchor = null;
+      xrState.base.pos.set(x, y, z);
+      xrState.base.quat.identity();
+      xrState.base.scale = s;
+      xrState.placed = true;
+    },
+    adjustStep: (k, v) => { xrState.off[k] = v; applyBoardTransform(); return {
+      pos: xrGroup.position.toArray().map((n) => +n.toFixed(4)),
+      scale: +xrGroup.scale.x.toFixed(4),
+    }; },
     board: () => board.slice(),
     stats: () => ({ score, merges, maxLv, over }),
     screenPos(idx) {

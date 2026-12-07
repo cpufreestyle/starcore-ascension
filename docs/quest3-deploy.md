@@ -52,9 +52,20 @@ adb reverse tcp:8080 tcp:8080
 |---|---|---|
 | `immersive-ar` 透视 | 已实现 | 会话设 `scene.background = null`，棋盘待放置 |
 | hit-test 放棋盘 | 已实现 | 视空间射线 + reticle，扣扳机/捏合落到真实平面 |
-| anchors 持久化 | 已实现 | 命中后用 `refSpace.createAnchor` 锁定，头显移动不漂移 |
+| 锚点持久化 | 已实现（本轮修通） | 命中后建锚点锁定；原判定 `pos.constructor.fromMatrix` 恒为 false，此前锚点从未建立 |
 | plane-detection | 已申请 + 已修 | **本轮补上 `session.initiateRoomCapture()`**——Meta 不先调它，`detectedPlanes` 恒空 |
+| 放置后微调 | 已实现 | 点 HUD「调整」进入：按住扳机拖拽平移；面板按钮 ⟲⟳↑↓－＋重置完成 |
 | 手柄 / 手跟踪 | 已实现 | 射线自绘 + `getController(i)` 的 `select`；Quest 捏合同样触发 select |
+
+### MR 调整的坐标约定
+
+WebXR 的 anchor 是**不可变**的——没有"移动锚点"这种操作。所以调整走
+「锚点位姿 ∘ 本地偏移」的复合：锚点继续负责把棋盘钉在现实世界，
+偏移只影响最终变换。这样玩家微调过的位置在头显走动、参考空间重定位后
+依然稳定，不会每次都被拽回锚点原点。
+
+调整面板挂在 `scene` 而不是 `xrGroup`：AR 下 `xrGroup` 被缩到 `AR_SCALE≈0.16`，
+挂在里面的按钮会变成 4cm 见方、射线几乎瞄不到；scene 空间保持真实尺寸。
 | 会话内文字提示 | 已修 | Quest/PICO 无 DOM Overlay，提示改为画进 3D HUD（已像素级验证） |
 | `dom-overlay` | optional 申请 | 支持则用，不支持不影响 |
 
