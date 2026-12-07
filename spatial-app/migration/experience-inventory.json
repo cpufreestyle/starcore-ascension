@@ -105,7 +105,7 @@
       "source_evidence": [
         {
           "file": "webxr/index.html",
-          "line": 489,
+          "line": 877,
           "symbol": "function tap(idx)",
           "reason": "选中与合成的状态机入口"
         }
@@ -141,7 +141,7 @@
       "source_evidence": [
         {
           "file": "webxr/index.html",
-          "line": 96,
+          "line": 110,
           "symbol": "async function enterXR(mode)",
           "reason": "MR/VR 会话入口与特性协商"
         }
@@ -162,7 +162,7 @@
       "source_evidence": [
         {
           "file": "webxr/index.html",
-          "line": 546,
+          "line": 788,
           "symbol": "function endGame()",
           "reason": "死局判定与自动重开"
         }
@@ -174,11 +174,11 @@
       "id": "in-pointer",
       "page_id": "main",
       "source_event": "pointerdown",
-      "expected": "命中格子→选中或合成；点空格→放新核",
+      "expected": "命中格子→选中或合成；点空格→仅取消选中（与 2D 上线版一致，不再放置新核）",
       "source_evidence": [
         {
           "file": "webxr/index.html",
-          "line": 534,
+          "line": 939,
           "symbol": "renderer.domElement.addEventListener('pointerdown'",
           "reason": "桌面/触屏主输入"
         }
@@ -192,7 +192,7 @@
       "source_evidence": [
         {
           "file": "webxr/index.html",
-          "line": 548,
+          "line": 954,
           "symbol": "c.addEventListener('select'",
           "reason": "XR 手柄扳机"
         }
@@ -206,8 +206,8 @@
       "source_evidence": [
         {
           "file": "webxr/index.html",
-          "line": 98,
-          "symbol": "optionalFeatures: ['local-floor','bounded-floor','hand-tracking'",
+          "line": 113,
+          "symbol": "optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking']",
           "reason": "会话请求已声明 hand-tracking"
         }
       ]
@@ -220,7 +220,7 @@
       "source_evidence": [
         {
           "file": "webxr/index.html",
-          "line": 660,
+          "line": 1519,
           "symbol": "addEventListener('resize'",
           "reason": "自适应"
         }

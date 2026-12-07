@@ -1251,41 +1251,37 @@ function showHints(idx) {
 function hideHints() { for (const h of hints) h.visible = false; }
 
 /* --- 飘分数字：小尺寸画布纹理按「文本+颜色」缓存复用，池只有 8 个精灵 --- */
-const popTexCache = new Map();
-function popTex(text, hex) {
-  const key = text + hex;
-  let t = popTexCache.get(key);
-  if (t) return t;
-  const c = document.createElement('canvas');
-  c.width = 192; c.height = 96;
-  const g = c.getContext('2d');
-  g.font = '700 62px -apple-system, "PingFang SC", sans-serif';
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.shadowColor = 'rgba(0,0,0,.75)'; g.shadowBlur = 12;
-  g.fillStyle = hex;
-  g.fillText(text, 96, 50);
-  t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  popTexCache.set(key, t);
-  return t;
-}
 const POP_N = 8;
+/* 每个池位持有自己的画布与纹理，文字直接重画上去。
+   原先按「文本+颜色」无限新建 CanvasTexture：一局有几十种分值 → 几十次显存上传，
+   实测最差帧 104.9ms 的尖峰即源于此。现在纹理总数恒定 8 张。 */
 const pops = [];
 for (let i = 0; i < POP_N; i++) {
+  const cv = document.createElement('canvas');
+  cv.width = 192; cv.height = 96;
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({
-    transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false,
+    map: tex, transparent: true, opacity: 0,
+    blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false,
   }));
   s.scale.set(0.5, 0.25, 1);
   s.visible = false;
   s.renderOrder = 9;
   boardRoot.add(s);
-  pops.push({ s, life: 0 });
+  pops.push({ s, life: 0, cv, tex, ctx: cv.getContext('2d') });
 }
 function emitPop(text, x, y, z, hex) {
   const slot = pops.find((p) => p.life <= 0) || pops[0];
-  slot.s.material.map = popTex(text, hex);
-  slot.s.material.needsUpdate = true;
+  const g = slot.ctx;
+  g.clearRect(0, 0, 192, 96);
+  g.font = '700 62px -apple-system, "PingFang SC", sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.shadowColor = 'rgba(0,0,0,.75)'; g.shadowBlur = 12;
+  g.fillStyle = hex;
+  g.fillText(text, 96, 52);
+  slot.tex.needsUpdate = true;
   slot.s.position.set(x, y, z);
   slot.s.material.opacity = 1;
   slot.s.visible = true;

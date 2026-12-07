@@ -1,0 +1,625 @@
+{
+  "schema_version": 1,
+  "source_project": ".",
+  "output_project": "spatial-app",
+  "sdk_version": "6.3.4",
+  "target_mode": "new-project",
+  "container": "stage",
+  "package_name": "com.cpufreestyle.starcore.spatial",
+  "app_name": "StarCoreSpatial",
+  "capability_dispositions": [
+    {
+      "capability_id": "animation.procedural",
+      "mapping_level": "rebuild",
+      "ownership": "kotlin_code",
+      "implementation": [
+        "app/src/main/java/com/cpufreestyle/starcore/spatial/content/StarCoreScene.kt"
+      ],
+      "acceptance": [
+        "角速度与源一致"
+      ]
+    },
+    {
+      "capability_id": "asset.gltf-glb",
+      "mapping_level": "direct",
+      "ownership": "source_asset",
+      "implementation": [
+        "app/src/main/java/com/cpufreestyle/starcore/spatial/content/StarCoreScene.kt"
+      ],
+      "acceptance": [
+        "8 个 GLB 全部加载且面数与台账一致"
+      ]
+    },
+    {
+      "capability_id": "asset.texture",
+      "mapping_level": "direct",
+      "ownership": "source_asset",
+      "implementation": [
+        "app/src/main/java/com/cpufreestyle/starcore/spatial/content/StarCoreScene.kt"
+      ],
+      "acceptance": [
+        "PBR 三通道齐全"
+      ]
+    },
+    {
+      "capability_id": "browser.web-api",
+      "mapping_level": "rebuild",
+      "ownership": "kotlin_code",
+      "implementation": [
+        "app/src/main/java/com/cpufreestyle/starcore/spatial/content/HomeStage.kt",
+        "app/src/main/java/com/cpufreestyle/starcore/spatial/game/StarCoreGame.kt"
+      ],
+      "acceptance": [
+        "最高分在杀进程后仍保留",
+        "共享数值表随包读取且内容与 design/starcore.shared.json 一致"
+      ]
+    },
+    {
+      "capability_id": "effect.points-sprite",
+      "mapping_level": "approximate",
+      "ownership": "kotlin_code",
+      "implementation": [
+        "app/src/main/java/com/cpufreestyle/starcore/spatial/content/StarCoreScene.kt"
+      ],
+      "visible_loss": [
+        "高光物理质感弱于真实 bloom，评审实测视觉差距约 5%-10%"
+      ],
+      "acceptance": [
+        "高等级核亮度梯度仍可辨",
+        "光晕不遮挡邻格、无排序穿插"
+      ]
+    },
+    {
+      "capability_id": "effect.transparent-sorting",
+      "mapping_level": "rebuild",
+      "ownership": "kotlin_code",
+      "implementation": [
+        "app/src/main/java/com/cpufreestyle/starcore/spatial/content/StarCoreScene.kt"
+      ],
+      "acceptance": [
+        "透明光晕不遮挡棋盘网格线",
+        "无 z-fighting 与排序穿插"
+      ]
+    },
+    {
+      "capability_id": "geometry.instancing",
+      "mapping_level": "direct",
+      "ownership": "kotlin_code",
+      "implementation": [
+        "app/src/main/java/com/cpufreestyle/starcore/spatial/content/StarCoreScene.kt"
+      ],
+      "acceptance": [
+        "draw call 不随格子数线性增长"
+      ]
+    },
+    {
+      "capability_id": "geometry.primitive",
+      "mapping_level": "direct",
+      "ownership": "kotlin_code",
+      "implementation": [
+        "app/src/main/java/com/cpufreestyle/starcore/spatial/content/StarCoreScene.kt"
+      ],
+      "acceptance": [
+        "几何种类与源一一对应"
+      ]
+    },
+    {
+      "capability_id": "interaction.pointer",
+      "mapping_level": "rebuild",
+      "ownership": "kotlin_code",
+      "implementation": [
+        "app/src/main/java/com/cpufreestyle/starcore/spatial/content/StarCoreScene.kt",
+        "app/src/main/java/com/cpufreestyle/starcore/spatial/game/StarCoreGame.kt"
+      ],
+      "acceptance": [
+        "选中/合成行为一致"
+      ]
+    },
+    {
+      "capability_id": "interaction.raycast",
+      "mapping_level": "direct",
+      "ownership": "kotlin_code",
+      "implementation": [
+        "app/src/main/java/com/cpufreestyle/starcore/spatial/content/StarCoreScene.kt",
+        "app/src/main/java/com/cpufreestyle/starcore/spatial/game/StarCoreGame.kt"
+      ],
+      "acceptance": [
+        "25 格命中率对齐 WebXR 实测 8/8"
+      ]
+    },
+    {
+      "capability_id": "lighting.ambient",
+      "mapping_level": "rebuild",
+      "ownership": "kotlin_code",
+      "implementation": [
+        "app/src/main/java/com/cpufreestyle/starcore/spatial/content/StarCoreScene.kt"
+      ],
+      "acceptance": [
+        "整体明暗基调一致"
+      ]
+    },
+    {
+      "capability_id": "lighting.directional",
+      "mapping_level": "direct",
+      "ownership": "kotlin_code",
+      "implementation": [
+        "app/src/main/java/com/cpufreestyle/starcore/spatial/content/StarCoreScene.kt"
+      ],
+      "acceptance": [
+        "光照方向与强度对应"
+      ]
+    },
+    {
+      "capability_id": "lighting.ibl",
+      "mapping_level": "direct",
+      "ownership": "kotlin_code",
+      "implementation": [
+        "app/src/main/java/com/cpufreestyle/starcore/spatial/content/StarCoreScene.kt"
+      ],
+      "acceptance": [
+        "金属与清漆不发灰"
+      ]
+    },
+    {
+      "capability_id": "lighting.shadow",
+      "mapping_level": "direct",
+      "ownership": "kotlin_code",
+      "implementation": [
+        "app/src/main/java/com/cpufreestyle/starcore/spatial/content/StarCoreScene.kt"
+      ],
+      "acceptance": [
+        "星核与桌面接触关系可读"
+      ]
+    },
+    {
+      "capability_id": "material.pbr",
+      "mapping_level": "direct",
+      "ownership": "kotlin_code",
+      "implementation": [
+        "app/src/main/java/com/cpufreestyle/starcore/spatial/content/StarCoreScene.kt"
+      ],
+      "acceptance": [
+        "金属度/粗糙度表现接近源"
+      ]
+    },
+    {
+      "capability_id": "project.native-three",
+      "mapping_level": "rebuild",
+      "ownership": "kotlin_code",
+      "implementation": [
+        "app/src/main/java/com/cpufreestyle/starcore/spatial/Main.kt"
+      ],
+      "acceptance": [
+        "应用经 SpatialLaunchActivity 启动并进入 Stage"
+      ]
+    },
+    {
+      "capability_id": "runtime.frame-loop",
+      "mapping_level": "rebuild",
+      "ownership": "kotlin_code",
+      "implementation": [
+        "app/src/main/java/com/cpufreestyle/starcore/spatial/content/StarCoreScene.kt"
+      ],
+      "acceptance": [
+        "每帧更新自转与锚点跟随"
+      ]
+    },
+    {
+      "capability_id": "scene.hierarchy",
+      "mapping_level": "direct",
+      "ownership": "kotlin_code",
+      "implementation": [
+        "app/src/main/java/com/cpufreestyle/starcore/spatial/content/StarCoreScene.kt"
+      ],
+      "acceptance": [
+        "层级深度与节点数一致"
+      ]
+    },
+    {
+      "capability_id": "scene.transform",
+      "mapping_level": "direct",
+      "ownership": "kotlin_code",
+      "implementation": [
+        "app/src/main/java/com/cpufreestyle/starcore/spatial/content/StarCoreScene.kt"
+      ],
+      "acceptance": [
+        "25 格世界坐标与 5×5×1.2m 布局一致"
+      ]
+    },
+    {
+      "capability_id": "ui.basic-dom",
+      "mapping_level": "rebuild",
+      "ownership": "kotlin_code",
+      "implementation": [
+        "app/src/main/java/com/cpufreestyle/starcore/spatial/content/HomeStage.kt"
+      ],
+      "acceptance": [
+        "所有可见文案在 XR 内可见"
+      ]
+    },
+    {
+      "capability_id": "ui.hud",
+      "mapping_level": "rebuild",
+      "ownership": "kotlin_code",
+      "implementation": [
+        "app/src/main/java/com/cpufreestyle/starcore/spatial/content/HomeStage.kt"
+      ],
+      "acceptance": [
+        "分数/最高/等级/合成四项可见"
+      ]
+    },
+    {
+      "capability_id": "ui.overlay",
+      "mapping_level": "rebuild",
+      "ownership": "kotlin_code",
+      "implementation": [
+        "app/src/main/java/com/cpufreestyle/starcore/spatial/content/HomeStage.kt"
+      ],
+      "acceptance": [
+        "提示时机一致"
+      ]
+    },
+    {
+      "capability_id": "ui.state",
+      "mapping_level": "rebuild",
+      "ownership": "kotlin_code",
+      "implementation": [
+        "app/src/main/java/com/cpufreestyle/starcore/spatial/content/HomeStage.kt"
+      ],
+      "acceptance": [
+        "状态转移符合规则表"
+      ]
+    },
+    {
+      "capability_id": "view.camera-framing",
+      "mapping_level": "rebuild",
+      "ownership": "kotlin_code",
+      "implementation": [
+        "app/src/main/java/com/cpufreestyle/starcore/spatial/content/StarCoreScene.kt"
+      ],
+      "acceptance": [
+        "首屏构图与源一致"
+      ]
+    },
+    {
+      "capability_id": "xr.controller",
+      "mapping_level": "direct",
+      "ownership": "kotlin_code",
+      "implementation": [
+        "app/src/main/java/com/cpufreestyle/starcore/spatial/content/StarCoreScene.kt"
+      ],
+      "acceptance": [
+        "扳机触发选中/放置"
+      ]
+    },
+    {
+      "capability_id": "xr.hit-test",
+      "mapping_level": "rebuild",
+      "ownership": "kotlin_code",
+      "implementation": [
+        "app/src/main/java/com/cpufreestyle/starcore/spatial/content/StarCoreScene.kt"
+      ],
+      "acceptance": [
+        "锚定后头显移动不漂"
+      ]
+    },
+    {
+      "capability_id": "xr.session",
+      "mapping_level": "drop",
+      "ownership": "dropped",
+      "visible_loss": [
+        "无 XRSession 事件模型，改由 Stage 生命周期表达"
+      ]
+    }
+  ],
+  "scene": {
+    "root_id": "starCoreBoardRoot",
+    "units_to_meters": 1.0,
+    "forward_conversion": "源场景单位为米（three.js 右手系，y 向上）；Spatial 侧同为右手米制，棋盘整组按 arWorldScale=0.16 缩放，使 5×5 的 6.5 单位棋盘落到约 1.04 m 桌面尺度"
+  },
+  "systems": [
+    "StarCoreScene: 每帧把规则引擎盘面投射为实体可见性与位姿（等价 three 的 setAnimationLoop）",
+    "选中态与可合成提示在主循环内按真实帧间隔推进，避免头显 72/120Hz 下动画变速"
+  ],
+  "interactions": [
+    "手柄/手势射线 select → 反查格子索引 → 交给 StarCoreGame 规则引擎",
+    "点空格仅取消选中（与已上线 2D 版一致，防死局由引擎无条件兜底）",
+    "MR 放置后允许拖拽与按钮微调，锚点位姿叠加本地偏移"
+  ],
+  "spatial_ui": [
+    "HomeStage 承载 2D 控制面板（分数/提示/重开），走 Android 标准无障碍路径",
+    "3D HUD 用 CanvasTexture 面板替代，不依赖会话内 DOM"
+  ],
+  "cleanup": [
+    "StarCoreBoard.dispose 销毁自建实体并清空池与映射表（谁创建谁销毁）",
+    "协程作用域由组合域提供并随组合取消"
+  ],
+  "approximations": [
+    "effect.points-sprite"
+  ],
+  "dropped": [
+    "xr.session"
+  ],
+  "assets": [
+    {
+      "id": "glb-core-lv1",
+      "source_capability": "asset.gltf-glb",
+      "source_path": "assets/models/starcore/core-lv1/final.glb",
+      "provenance": "source_existing",
+      "output_path": "app/src/main/assets/models/core-lv1.glb",
+      "conversion": null,
+      "note": "GLB 已含 UV 与 PBR 贴图，Entity.loadSuspend 直接读取"
+    },
+    {
+      "id": "glb-core-lv2",
+      "source_capability": "asset.gltf-glb",
+      "source_path": "assets/models/starcore/core-lv2/final.glb",
+      "provenance": "source_existing",
+      "output_path": "app/src/main/assets/models/core-lv2.glb",
+      "conversion": null,
+      "note": "GLB 已含 UV 与 PBR 贴图，Entity.loadSuspend 直接读取"
+    },
+    {
+      "id": "glb-core-lv3",
+      "source_capability": "asset.gltf-glb",
+      "source_path": "assets/models/starcore/core-lv3/final.glb",
+      "provenance": "source_existing",
+      "output_path": "app/src/main/assets/models/core-lv3.glb",
+      "conversion": null,
+      "note": "GLB 已含 UV 与 PBR 贴图，Entity.loadSuspend 直接读取"
+    },
+    {
+      "id": "glb-core-lv4",
+      "source_capability": "asset.gltf-glb",
+      "source_path": "assets/models/starcore/core-lv4/final.glb",
+      "provenance": "source_existing",
+      "output_path": "app/src/main/assets/models/core-lv4.glb",
+      "conversion": null,
+      "note": "GLB 已含 UV 与 PBR 贴图，Entity.loadSuspend 直接读取"
+    },
+    {
+      "id": "glb-core-lv5",
+      "source_capability": "asset.gltf-glb",
+      "source_path": "assets/models/starcore/core-lv5/final.glb",
+      "provenance": "source_existing",
+      "output_path": "app/src/main/assets/models/core-lv5.glb",
+      "conversion": null,
+      "note": "GLB 已含 UV 与 PBR 贴图，Entity.loadSuspend 直接读取"
+    },
+    {
+      "id": "glb-core-lv6",
+      "source_capability": "asset.gltf-glb",
+      "source_path": "assets/models/starcore/core-lv6/final.glb",
+      "provenance": "source_existing",
+      "output_path": "app/src/main/assets/models/core-lv6.glb",
+      "conversion": null,
+      "note": "GLB 已含 UV 与 PBR 贴图，Entity.loadSuspend 直接读取"
+    },
+    {
+      "id": "glb-core-lv7",
+      "source_capability": "asset.gltf-glb",
+      "source_path": "assets/models/starcore/core-lv7/final.glb",
+      "provenance": "source_existing",
+      "output_path": "app/src/main/assets/models/core-lv7.glb",
+      "conversion": null,
+      "note": "GLB 已含 UV 与 PBR 贴图，Entity.loadSuspend 直接读取"
+    },
+    {
+      "id": "glb-core-lv8-rainbow",
+      "source_capability": "asset.gltf-glb",
+      "source_path": "assets/models/starcore/core-lv8-rainbow/final.glb",
+      "provenance": "source_existing",
+      "output_path": "app/src/main/assets/models/core-lv8-rainbow.glb",
+      "conversion": null,
+      "note": "GLB 已含 UV 与 PBR 贴图，Entity.loadSuspend 直接读取"
+    },
+    {
+      "id": "tex-core-lv1",
+      "source_capability": "asset.texture",
+      "source_path": "assets/models/starcore/core-lv1/final.glb",
+      "provenance": "source_existing",
+      "output_path": "app/src/main/assets/models/core-lv1.glb",
+      "conversion": null,
+      "note": "贴图内嵌于同一 GLB，无需单独导出"
+    },
+    {
+      "id": "tex-core-lv2",
+      "source_capability": "asset.texture",
+      "source_path": "assets/models/starcore/core-lv2/final.glb",
+      "provenance": "source_existing",
+      "output_path": "app/src/main/assets/models/core-lv2.glb",
+      "conversion": null,
+      "note": "贴图内嵌于同一 GLB，无需单独导出"
+    },
+    {
+      "id": "tex-core-lv3",
+      "source_capability": "asset.texture",
+      "source_path": "assets/models/starcore/core-lv3/final.glb",
+      "provenance": "source_existing",
+      "output_path": "app/src/main/assets/models/core-lv3.glb",
+      "conversion": null,
+      "note": "贴图内嵌于同一 GLB，无需单独导出"
+    },
+    {
+      "id": "tex-core-lv4",
+      "source_capability": "asset.texture",
+      "source_path": "assets/models/starcore/core-lv4/final.glb",
+      "provenance": "source_existing",
+      "output_path": "app/src/main/assets/models/core-lv4.glb",
+      "conversion": null,
+      "note": "贴图内嵌于同一 GLB，无需单独导出"
+    },
+    {
+      "id": "tex-core-lv5",
+      "source_capability": "asset.texture",
+      "source_path": "assets/models/starcore/core-lv5/final.glb",
+      "provenance": "source_existing",
+      "output_path": "app/src/main/assets/models/core-lv5.glb",
+      "conversion": null,
+      "note": "贴图内嵌于同一 GLB，无需单独导出"
+    },
+    {
+      "id": "tex-core-lv6",
+      "source_capability": "asset.texture",
+      "source_path": "assets/models/starcore/core-lv6/final.glb",
+      "provenance": "source_existing",
+      "output_path": "app/src/main/assets/models/core-lv6.glb",
+      "conversion": null,
+      "note": "贴图内嵌于同一 GLB，无需单独导出"
+    },
+    {
+      "id": "tex-core-lv7",
+      "source_capability": "asset.texture",
+      "source_path": "assets/models/starcore/core-lv7/final.glb",
+      "provenance": "source_existing",
+      "output_path": "app/src/main/assets/models/core-lv7.glb",
+      "conversion": null,
+      "note": "贴图内嵌于同一 GLB，无需单独导出"
+    },
+    {
+      "id": "tex-core-lv8-rainbow",
+      "source_capability": "asset.texture",
+      "source_path": "assets/models/starcore/core-lv8-rainbow/final.glb",
+      "provenance": "source_existing",
+      "output_path": "app/src/main/assets/models/core-lv8-rainbow.glb",
+      "conversion": null,
+      "note": "贴图内嵌于同一 GLB，无需单独导出"
+    }
+  ],
+  "web_experience": {
+    "pages": [
+      {
+        "source_page_id": "main",
+        "composable": "app/src/main/java/com/cpufreestyle/starcore/spatial/content/HomeStage.kt",
+        "mapped_regions": [
+          "loading",
+          "hud",
+          "stage",
+          "toast",
+          "xr-entry-buttons"
+        ],
+        "mapped_states": [
+          "loading",
+          "ready",
+          "selected",
+          "ar-searching",
+          "ar-placed",
+          "game-over"
+        ],
+        "responsive_modes": [
+          "desktop",
+          "mobile",
+          "xr-vr",
+          "xr-ar"
+        ],
+        "visual_targets": [
+          "b-loading",
+          "b-ready",
+          "b-selected",
+          "b-ar-searching",
+          "b-ar-placed",
+          "b-vr-ready",
+          "b-game-over"
+        ],
+        "acceptance": [
+          "regions: loading/hud/stage/toast/xr-entry-buttons 在 Kotlin 侧各有归属（HUD 与提示走 3D 面板，入口按钮走系统入口）",
+          "states: 六态均可进入且互转与源一致；结束态自动开新局并清空特效残留",
+          "responsive_modes: desktop 与 mobile 已完成源侧基线截图；xr-vr/xr-ar 待实体头显"
+        ]
+      }
+    ],
+    "flows": [
+      {
+        "source_flow_id": "merge",
+        "covered_steps": [
+          "pick-first",
+          "pick-adjacent-same",
+          "reject-different",
+          "rainbow"
+        ],
+        "implementation": [
+          "app/src/main/java/com/cpufreestyle/starcore/spatial/content/StarCoreScene.kt",
+          "app/src/main/java/com/cpufreestyle/starcore/spatial/game/StarCoreGame.kt"
+        ],
+        "acceptance": [
+          "pick-first: 选中后点亮可合成邻格并升起选中光柱",
+          "pick-adjacent-same: 生成下一级、源格清空、分数 += 新等级×scorePerMerge",
+          "reject-different: 给出「等级不同/要相邻」提示且不改变盘面",
+          "rainbow: 合出满级触发清场与连锁计分，且满级不计入可合成对"
+        ]
+      },
+      {
+        "source_flow_id": "mr-place",
+        "covered_steps": [
+          "enter-ar",
+          "find-plane",
+          "confirm-place",
+          "play"
+        ],
+        "implementation": [
+          "app/src/main/java/com/cpufreestyle/starcore/spatial/content/StarCoreScene.kt"
+        ],
+        "acceptance": [
+          "enter-ar: immersive-ar 会话建立、场景背景置空、棋盘待放置",
+          "find-plane: hit-test 命中平面时 reticle 显示；未命中给出可见提示",
+          "confirm-place: 落位并创建锚点（锚点位姿 ∘ 本地偏移），随后允许拖拽与按钮微调",
+          "play: 放置后可正常合成，走位不漂移"
+        ]
+      },
+      {
+        "source_flow_id": "game-over",
+        "covered_steps": [
+          "no-move"
+        ],
+        "implementation": [
+          "app/src/main/java/com/cpufreestyle/starcore/spatial/game/StarCoreGame.kt",
+          "app/src/main/java/com/cpufreestyle/starcore/spatial/content/HomeStage.kt"
+        ],
+        "acceptance": [
+          "no-move: 无任何可合成对（满级不计）且兜底无法造对时判负",
+          "结束提示与分数在 3D HUD 可见（不依赖会话内 DOM）",
+          "最高分持久化，重开进入新局"
+        ]
+      }
+    ],
+    "inputs": [
+      {
+        "source_input_id": "in-pointer",
+        "implementation": [
+          "app/src/main/java/com/cpufreestyle/starcore/spatial/content/StarCoreScene.kt"
+        ],
+        "acceptance": [
+          "非沉浸下射线归格正确；点空格仅取消选中，不生成新核"
+        ]
+      },
+      {
+        "source_input_id": "in-xr-controller",
+        "implementation": [
+          "app/src/main/java/com/cpufreestyle/starcore/spatial/content/StarCoreScene.kt"
+        ],
+        "acceptance": [
+          "扳机 select 命中 UI 优先于棋盘；调整模式按住拖拽可平移棋盘"
+        ]
+      },
+      {
+        "source_input_id": "in-xr-hand",
+        "implementation": [
+          "app/src/main/java/com/cpufreestyle/starcore/spatial/content/StarCoreScene.kt"
+        ],
+        "acceptance": [
+          "捏合产生 transient-pointer 源时同样触发 select；左手掌捏合保留给系统退出不被占用"
+        ]
+      },
+      {
+        "source_input_id": "in-resize",
+        "implementation": [
+          "app/src/main/java/com/cpufreestyle/starcore/spatial/content/HomeStage.kt",
+          "app/src/main/java/com/cpufreestyle/starcore/spatial/content/StarCoreScene.kt"
+        ],
+        "acceptance": [
+          "视口变化时相机宽高比与合成器尺寸同步，棋盘不裁切"
+        ]
+      }
+    ]
+  }
+}

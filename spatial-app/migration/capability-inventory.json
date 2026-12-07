@@ -9,7 +9,7 @@
       "evidence": [
         {
           "file": "webxr/index.html",
-          "line": 596,
+          "line": 1375,
           "symbol": "m.rotation.y += dt * m.userData.spin",
           "reason": "星核自转与合成弹跳，代码拥有的程序化动画"
         }
@@ -57,7 +57,7 @@
       "evidence": [
         {
           "file": "webxr/index.html",
-          "line": 271,
+          "line": 417,
           "symbol": "new GLTFLoader().load(...)",
           "reason": "8 个 GLB 各内嵌 3 张贴图（baseColor/metallicRoughness/normal），实测 textures=3"
         }
@@ -72,13 +72,13 @@
       "evidence": [
         {
           "file": "webxr/index.html",
-          "line": 328,
+          "line": 671,
           "symbol": "localStorage.getItem('starcore3d_best')",
           "reason": "最高分持久化"
         },
         {
           "file": "webxr/index.html",
-          "line": 59,
+          "line": 64,
           "symbol": "await fetch('../design/starcore.shared.json')",
           "reason": "数值来自引擎无关共享配置"
         }
@@ -93,8 +93,8 @@
       "evidence": [
         {
           "file": "webxr/index.html",
-          "line": 256,
-          "symbol": "new THREE.SpriteMaterial({ map: glowTex, blending: AdditiveBlending })",
+          "line": 364,
+          "symbol": "const mk = (map, base, per) => new THREE.SpriteMaterial({",
           "reason": "发光改用程序化径向渐变广告牌 Sprite，替代原 bloom"
         }
       ],
@@ -108,8 +108,8 @@
       "evidence": [
         {
           "file": "webxr/index.html",
-          "line": 272,
-          "symbol": "depthWrite:false; renderOrder=3; transparent:true",
+          "line": 367,
+          "symbol": "blending: THREE.AdditiveBlending,",
           "reason": "加法混合透明壳依赖混合模式与绘制顺序"
         }
       ],
@@ -123,7 +123,7 @@
       "evidence": [
         {
           "file": "webxr/index.html",
-          "line": 207,
+          "line": 270,
           "symbol": "new THREE.InstancedMesh(socketGeo, ...)",
           "reason": "25 个棋盘凹槽用实例化，1 个 draw call"
         }
@@ -138,8 +138,8 @@
       "evidence": [
         {
           "file": "webxr/index.html",
-          "line": 200,
-          "symbol": "new THREE.BoxGeometry(7.4, .55, 7.4)",
+          "line": 261,
+          "symbol": "new THREE.BoxGeometry(GRID * CELL + 0.5, 0.32, GRID * CELL + 0.5)",
           "reason": "底板/凹槽/高亮环/拾取面均为程序化基础几何"
         }
       ],
@@ -153,7 +153,7 @@
       "evidence": [
         {
           "file": "webxr/index.html",
-          "line": 534,
+          "line": 939,
           "symbol": "renderer.domElement.addEventListener('pointerdown', ...)",
           "reason": "桌面/移动端点击选中与合成"
         }
@@ -168,7 +168,7 @@
       "evidence": [
         {
           "file": "webxr/index.html",
-          "line": 526,
+          "line": 931,
           "symbol": "const raycaster = new THREE.Raycaster()",
           "reason": "单一隐形平面 + 坐标归格做格子拾取（曾用每格高盒子导致射线偏向近一排）"
         }
@@ -183,7 +183,7 @@
       "evidence": [
         {
           "file": "webxr/index.html",
-          "line": 161,
+          "line": 229,
           "symbol": "new THREE.HemisphereLight(...)",
           "reason": "半球光补环境底色"
         }
@@ -198,13 +198,13 @@
       "evidence": [
         {
           "file": "webxr/index.html",
-          "line": 162,
+          "line": 230,
           "symbol": "new THREE.DirectionalLight(...)",
           "reason": "主光"
         },
         {
           "file": "webxr/index.html",
-          "line": 170,
+          "line": 238,
           "symbol": "new THREE.DirectionalLight(0x5b8def, 1.0)",
           "reason": "轮廓补光"
         }
@@ -219,8 +219,8 @@
       "evidence": [
         {
           "file": "webxr/index.html",
-          "line": 151,
-          "symbol": "new THREE.PMREMGenerator(renderer) + RoomEnvironment",
+          "line": 206,
+          "symbol": "const pmrem = new THREE.PMREMGenerator(renderer);",
           "reason": "PBR 必须有环境反射，否则金属/清漆发灰（实测踩过）"
         }
       ],
@@ -234,7 +234,7 @@
       "evidence": [
         {
           "file": "webxr/index.html",
-          "line": 74,
+          "line": 83,
           "symbol": "renderer.shadowMap.enabled = true",
           "reason": "主光投影，PCF Soft 1024"
         }
@@ -249,7 +249,7 @@
       "evidence": [
         {
           "file": "webxr/index.html",
-          "line": 201,
+          "line": 262,
           "symbol": "new THREE.MeshStandardMaterial({ color, roughness, metalness })",
           "reason": "底板/环/星核均为标准 PBR，贴图来自 GLB 内嵌"
         }
@@ -264,7 +264,7 @@
       "evidence": [
         {
           "file": "webxr/index.html",
-          "line": 41,
+          "line": 46,
           "symbol": "import * as THREE from 'three'",
           "reason": "以 importmap 直接引入 three 0.170.0，非 R3F/Threlte 等封装"
         }
@@ -279,7 +279,7 @@
       "evidence": [
         {
           "file": "webxr/index.html",
-          "line": 592,
+          "line": 1367,
           "symbol": "renderer.setAnimationLoop(...)",
           "reason": "帧循环驱动自转、hit-test、锚点跟随"
         }
@@ -294,13 +294,13 @@
       "evidence": [
         {
           "file": "webxr/index.html",
-          "line": 149,
+          "line": 204,
           "symbol": "new THREE.Scene()",
           "reason": "主场景根"
         },
         {
           "file": "webxr/index.html",
-          "line": 201,
+          "line": 266,
           "symbol": "boardRoot.add(plate)",
           "reason": "棋盘层级：xrGroup>boardRoot>plate/sockets/pickers/cores"
         }
@@ -315,7 +315,7 @@
       "evidence": [
         {
           "file": "webxr/index.html",
-          "line": 203,
+          "line": 706,
           "symbol": "pivot.position.set(x, seatY, z)",
           "reason": "每格位置由 cellPos 计算"
         }
@@ -330,8 +330,8 @@
       "evidence": [
         {
           "file": "webxr/index.html",
-          "line": 34,
-          "symbol": "<div id=\"hud\">",
+          "line": 30,
+          "symbol": "<div id=\"hud\" class=\"hidden\">",
           "reason": "桌面态 HTML HUD、提示、toast、加载态"
         }
       ],
@@ -345,7 +345,7 @@
       "evidence": [
         {
           "file": "webxr/index.html",
-          "line": 299,
+          "line": 445,
           "symbol": "new THREE.CanvasTexture(hudCanvas)",
           "reason": "HUD 必须是 3D 面板：PICO 浏览器未实现 DOM Overlay，XR 内 HTML 不可见"
         }
@@ -360,8 +360,8 @@
       "evidence": [
         {
           "file": "webxr/index.html",
-          "line": 38,
-          "symbol": "<div id=\"toast\">",
+          "line": 37,
+          "symbol": "<div id=\"toast\"></div>",
           "reason": "合成提示/爆发提示/失败原因 toast"
         }
       ],
@@ -375,7 +375,7 @@
       "evidence": [
         {
           "file": "webxr/index.html",
-          "line": 331,
+          "line": 679,
           "symbol": "function syncHud()",
           "reason": "分数/最高/最高等级/合成次数四态"
         }
@@ -390,7 +390,7 @@
       "evidence": [
         {
           "file": "webxr/index.html",
-          "line": 165,
+          "line": 209,
           "symbol": "new THREE.PerspectiveCamera(42, ...)",
           "reason": "桌面模式相机对准棋盘；曾因把 XR 偏移写死导致桌面棋盘跑到屏幕顶端"
         }
@@ -405,7 +405,7 @@
       "evidence": [
         {
           "file": "webxr/index.html",
-          "line": 546,
+          "line": 952,
           "symbol": "renderer.xr.getController(i)",
           "reason": "手柄射线 + trigger 选择/放置"
         }
@@ -420,7 +420,7 @@
       "evidence": [
         {
           "file": "webxr/index.html",
-          "line": 106,
+          "line": 137,
           "symbol": "await session.requestHitTestSource({ space: viewerSpace })",
           "reason": "MR 下找真实平面并用 anchor 钉住棋盘"
         }
@@ -435,7 +435,7 @@
       "evidence": [
         {
           "file": "webxr/index.html",
-          "line": 71,
+          "line": 80,
           "symbol": "renderer.xr.enabled = true",
           "reason": "immersive-vr 与 immersive-ar 双模式，自写 enterXR 而非 VRButton"
         }

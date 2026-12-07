@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "measured_at_utc": "2026-12-07T19:22:51.744Z",
+  "method": "Chrome DevTools Protocol Runtime.evaluate + renderer.info（源 WebXR 构建，?bloom=0 即非合成路径）",
+  "host": {
+    "browser": "Chrome 158 desktop",
+    "gpu": "Apple M5 (MoltenVK)",
+    "viewport": [
+      1280,
+      800
+    ]
+  },
+  "device_budget_status": "NOT_MEASURED_ON_TARGET_DEVICE",
+  "note": "本机 PICO 模拟器在 macOS 上 performBindImageMemory 崩溃无法启动，因此下列数据只能作为源侧参考，不能充当设备侧预算达标证据。optimization-report.json 需等实体 PICO 真机后用 pico-cli perf 重采。",
+  "source_scene": {
+    "stats": {
+      "score": 12342,
+      "merges": 237,
+      "maxLv": 8,
+      "over": true
+    },
+    "maxCalls": 96,
+    "maxTris": 77799,
+    "frames": 1355,
+    "sampling_note": "steady* 为 1s 预热之后的稳态采样；load 期尖峰单列，不混入稳态",
+    "warmupFrames": 110,
+    "warmupAvgFrameMs": 9.02,
+    "warmupWorstFrameMs": 63.1,
+    "steadyAvgFrameMs": 8.43,
+    "steadyWorstFrameMs": 63.9,
+    "worstFrameAtSec": 5.8,
+    "textures": 37,
+    "geometries": 20
+  },
+  "apk": {
+    "path": "app/build/outputs/apk/debug/app-debug.apk",
+    "sha256": "96b745d37cdf16ff2267bddd3868d4bca00722a0c779878f13ed21ff7ab078ed",
+    "size_bytes": 49004729
+  }
+}

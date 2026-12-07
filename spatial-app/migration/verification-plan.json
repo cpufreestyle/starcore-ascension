@@ -1,0 +1,150 @@
+{
+  "schema_version": 1,
+  "pages": [
+    "main"
+  ],
+  "flows": [
+    "merge",
+    "mr-place",
+    "game-over"
+  ],
+  "inputs": [
+    "in-pointer",
+    "in-xr-controller",
+    "in-xr-hand",
+    "in-resize"
+  ],
+  "views": [
+    {
+      "baseline_id": "b-loading",
+      "source_evidence": "reference/main-desktop-loading.png",
+      "target_capture": "verification/main-desktop-loading.png",
+      "critical_features": [
+        "加载态占位不闪白",
+        "画布已按视口创建",
+        "入口按钮在资源就绪前不可点"
+      ]
+    },
+    {
+      "baseline_id": "b-ready",
+      "source_evidence": "reference/main-desktop-ready.png",
+      "target_capture": "verification/main-desktop-ready.png",
+      "critical_features": [
+        "5×5 棋盘比例与格距",
+        "八级星核外形可辨",
+        "分级自发光与双层光晕强度",
+        "HUD 分数面板内容与排版"
+      ]
+    },
+    {
+      "baseline_id": "b-selected",
+      "source_evidence": "reference/main-desktop-selected.png",
+      "target_capture": "verification/main-desktop-selected.png",
+      "critical_features": [
+        "选中环位置",
+        "选中光柱",
+        "可合成邻格提示数量与亮度"
+      ]
+    },
+    {
+      "baseline_id": "b-vr-ready",
+      "source_evidence": "pending/xr-vr-ready.png",
+      "target_capture": "verification/xr-vr-ready.png",
+      "critical_features": [
+        "立体渲染无偏斜",
+        "棋盘浮空摆位可读",
+        "手柄射线可见且长度合适"
+      ],
+      "status": "blocked_no_xr_runtime",
+      "blocked_reason": "本机 PICO 模拟器在 macOS 上 performBindImageMemory 崩溃无法启动，Quest 端 screencap 返回 0 字节且浏览器默认不暴露 DevTools socket；需实体头显采集",
+      "source_note": "源侧 XR 截图同样只能在真机获得，此处登记为待采集"
+    },
+    {
+      "baseline_id": "b-ar-searching",
+      "source_evidence": "pending/xr-ar-searching.png",
+      "target_capture": "verification/xr-ar-searching.png",
+      "critical_features": [
+        "透视背景而非黑底",
+        "reticle 贴合真实平面",
+        "棋盘在未放置时保持隐藏"
+      ],
+      "status": "blocked_no_xr_runtime",
+      "blocked_reason": "本机 PICO 模拟器在 macOS 上 performBindImageMemory 崩溃无法启动，Quest 端 screencap 返回 0 字节且浏览器默认不暴露 DevTools socket；需实体头显采集",
+      "source_note": "源侧 XR 截图同样只能在真机获得，此处登记为待采集"
+    },
+    {
+      "baseline_id": "b-ar-placed",
+      "source_evidence": "pending/xr-ar-placed.png",
+      "target_capture": "verification/xr-ar-placed.png",
+      "critical_features": [
+        "锚定后绕场不漂移",
+        "HUD 相对棋盘高度可达且可瞄",
+        "调整面板按钮尺寸足以射线命中"
+      ],
+      "status": "blocked_no_xr_runtime",
+      "blocked_reason": "本机 PICO 模拟器在 macOS 上 performBindImageMemory 崩溃无法启动，Quest 端 screencap 返回 0 字节且浏览器默认不暴露 DevTools socket；需实体头显采集",
+      "source_note": "源侧 XR 截图同样只能在真机获得，此处登记为待采集"
+    },
+    {
+      "baseline_id": "b-game-over",
+      "source_evidence": "reference/main-desktop-game-over.png",
+      "target_capture": "verification/main-desktop-game-over.png",
+      "critical_features": [
+        "结束提示",
+        "总分与最高分",
+        "重开后无粒子/光柱/冲击波残留"
+      ]
+    }
+  ],
+  "interactions": [
+    {
+      "source_flow_id": "merge",
+      "source_input_ids": [
+        "in-pointer",
+        "in-xr-controller",
+        "in-xr-hand",
+        "in-resize"
+      ],
+      "precondition": "盘面存在相邻同级对，棋盘已就绪",
+      "action": "点第一颗核再点相邻同级核；期间改变视口尺寸",
+      "expected": "第二颗升一级、源格清空、分数 += 新等级×scorePerMerge；点空格仅取消选中不生成新核；resize 后相机宽高比与合成器同步不裁切"
+    },
+    {
+      "source_flow_id": "mr-place",
+      "source_input_ids": [
+        "in-xr-controller",
+        "in-xr-hand"
+      ],
+      "precondition": "immersive-ar 会话已建立且尚未放置棋盘",
+      "action": "缓慢扫视桌面或地面直到 reticle 出现，随后触发选择；再进入调整做拖拽与按钮微调",
+      "expected": "棋盘落在命中点并建立锚点；未命中时给出可见提示而非静默无响应；调整只叠加本地偏移、锚点不变，重置回到原位"
+    },
+    {
+      "source_flow_id": "game-over",
+      "source_input_ids": [
+        "in-pointer"
+      ],
+      "precondition": "场上无任何可合成对（满级不计入）且兜底无法造出对",
+      "action": "继续对局直至判负",
+      "expected": "结束提示与分数在 3D HUD 可见（不依赖会话内 DOM），最高分持久化，自动开新局且无特效残留"
+    }
+  ],
+  "runtime_checks": [
+    "install",
+    "launch",
+    "watch-crash",
+    "immersive-vr 与 immersive-ar 均可建立会话（Quest 侧已实测 isSessionSupported 均为 true）",
+    "AR 放置后绕场一周棋盘不漂移",
+    "重开一局后无残留光柱/粒子/冲击波"
+  ],
+  "performance_checks": [
+    "Quest 3 稳定 ≥72Hz（读 session.frameRate 与 180 帧窗口实测）",
+    "draw call / 三角面处于设备预算内：源侧实测 73~90 / ~41k",
+    "PICO 真机头部转动无明显迟滞"
+  ],
+  "supplementary_evidence": [
+    "reference/main-desktop-merge-fx.png（合成粒子、冲击波、飘分的源侧基线）",
+    "reference/main-mobile-ready.png（390×844 窄屏源侧基线）"
+  ],
+  "notes": "三个 XR baseline 的源侧与目标侧证据都只能在真机采集，登记为 blocked_no_xr_runtime；阻塞原因与已排除的自救路径见 spatial-app/BUILD.md。"
+}
