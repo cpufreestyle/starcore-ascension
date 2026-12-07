@@ -1,0 +1,68 @@
+diff --git a/webxr/index.html b/webxr/index.html
+index 0067191..b67081e 100644
+--- a/webxr/index.html
++++ b/webxr/index.html
+@@ -245,10 +245,10 @@ const templates = [];   // 每级一个归一化好的模板 Group
+ const coreRoot = new THREE.Group();
+ boardRoot.add(coreRoot);
+ 
+-/* 发光：用径向渐变的广告牌 Sprite 替代屏幕后期 bloom。
+-   实心球壳会在深色背景上留下硬边轮廓（实测被判“玻璃罩”），
+-   Sprite + 程序化径向渐变贴图 + AdditiveBlending + 无深度写入 = 无硬边、不遮挡、可排序。
+-   Spatial 侧等价物：billboard + UnlitMaterial(透明, 加法混合)。 */
++/* 发光：代码驱动朝向相机的**渐变贴图面片**（billboard quad），替代屏幕后期 bloom。
++   演进：① UnrealBloom → Spatial 无屏幕后期通道；② 实心透明球壳 → 深色背景上出现硬边玻璃罩感，被判不可用；
++   ③ 径向渐变 Sprite → 观感可用但 SDK 侧只能算 billboard 近似；④ 现在用几何面片 + 程序化径向贴图，
++   两端都是「几何 + 混合模式 + 绘制顺序」，Spatial 侧官方实现路径正是 Kotlin billboard meshes。 */
+ const glowTex = (() => {
+   const c = document.createElement('canvas');
+   c.width = c.height = 256;
+@@ -265,22 +265,27 @@ const glowTex = (() => {
+   return tex;
+ })();
+ 
++const glowGeo = new THREE.PlaneGeometry(1, 1);
++const glowQuads = [];
++
+ function addGlowShell(pivot, lv) {
+-  const mat = new THREE.SpriteMaterial({
++  const mat = new THREE.MeshBasicMaterial({
+     map: glowTex,
+     color: new THREE.Color(COLORS[lv]),
+     transparent: true,
+     opacity: 0.30 + lv * 0.075,
+     blending: THREE.AdditiveBlending,
+     depthWrite: false,
+-    depthTest: true,
++    side: THREE.DoubleSide,
+   });
+-  const sp = new THREE.Sprite(mat);
+-  sp.scale.setScalar(TIER_R[lv] * 3.6);
+-  sp.position.y = TIER_R[lv] * 0.35;
+-  sp.renderOrder = 3;
+-  pivot.add(sp);
+-  return sp;
++  const quad = new THREE.Mesh(glowGeo, mat);
++  const s = TIER_R[lv] * 3.6;
++  quad.scale.set(s, s, 1);
++  quad.position.y = TIER_R[lv] * 0.35;
++  quad.renderOrder = 3;
++  pivot.add(quad);
++  glowQuads.push(quad);
++  return quad;
+ }
+ 
+ function normalize(src, lv) {
+@@ -620,6 +625,12 @@ function pickFromController(controller) {
+ let orbit = 0;
+ renderer.setAnimationLoop(() => {
+   const dt = 0.016;
++  // 光晕面片朝向相机：非 XR 用主相机，XR 用 head 姿态
++  const camQ = renderer.xr.isPresenting
++    ? renderer.xr.getCamera().getWorldQuaternion(new THREE.Quaternion())
++    : camera.getWorldQuaternion(new THREE.Quaternion());
++  for (const q of glowQuads) q.quaternion.copy(camQ);
++
+   for (const m of meshes) {
+     if (!m) continue;
+     m.rotation.y += dt * m.userData.spin;
