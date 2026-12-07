@@ -678,7 +678,23 @@ function burst(atIdx) {
     if (board[i] && board[i] <= RULES.rainbowBurst.clearsLevelsUpTo) { cleared.push(i); }
   }
   let gain = 0;
-  for (const i of cleared) { gain += board[i] * 8; remove(i); }
+  const fx = [];
+  for (const i of cleared) {
+    gain += board[i] * 8;
+    fx.push([i, board[i]]);          // 必须在 remove 之前记下等级，否则取到 0
+    remove(i);
+  }
+  // 彩虹核爆发：每颗被清的核各喷一小簇，外加中心两道扩散环
+  for (const [i, lv] of fx) {
+    const { x, z } = cellPos(i);
+    emitBurst(x, PICK_Y, z, TIER_C[lv] || '#ffffff', 14, 1.6);
+  }
+  {
+    const { x, z } = cellPos(atIdx);
+    emitRing(x, z, '#ff8fd0', 4.6, 1.5);
+    emitRing(x, z, '#9fd8ff', 3.4, 2.2);
+    emitBurst(x, PICK_Y, z, '#ffd6f0', 60, 2.4);
+  }
   score += gain;
   toast(`🌈 彩虹核爆发！连锁清场 +${gain}`);
   spawn(Math.min(4, cleared.length));
@@ -698,13 +714,17 @@ function tap(idx) {
     const { x, z } = cellPos(idx);
     selRing.position.set(x, 0.12, z);
     selRing.visible = true;
+    beam.position.set(x, 0.75, z);
+    beam.material.color.set(TIER_C[board[idx]] || 0x9fd8ff);
+    beam.visible = true;
+    emitBurst(x, PICK_Y, z, TIER_C[board[idx]] || '#9fd8ff', 10, 0.7);
     return;
   }
-  if (selected === idx) { selected = -1; selRing.visible = false; return; }
+  if (selected === idx) { selected = -1; selRing.visible = false; beam.visible = false; return; }
 
   const a = selected, b = idx;
   const canMerge = board[a] === board[b] && neighbors(a).includes(b) && board[a] < MAX_LV;
-  selRing.visible = false; selected = -1;
+  selRing.visible = false; selected = -1; beam.visible = false;
 
   if (!canMerge) {
     if (board[a] === board[b] && !neighbors(a).includes(b)) toast('要相邻才能合成');
@@ -717,6 +737,12 @@ function tap(idx) {
   const m = meshes[b];
   m.scale.setScalar(0.2);            // 合成弹跳
   m.userData.pop = 1;
+  // 合成反馈：粒子从新核向外喷 + 地面冲击波环，颜色取该级配色
+  {
+    const { x, z } = cellPos(b);
+    emitBurst(x, PICK_Y, z, TIER_C[lv], 22 + lv * 6, 1.1 + lv * 0.14);
+    emitRing(x, z, TIER_C[lv], 1.5 + lv * 0.18, 2.6);
+  }
   score += lv * RULES.merge.scorePerMerge;
   merges += 1;
   if (lv > maxLv) toast(`升到 lv${lv}！`);
@@ -751,8 +777,10 @@ renderer.domElement.addEventListener('pointerdown', (ev) => {
 
 /* 手柄：射线指点 + trigger 选择 */
 const ctrlFactory = new XRControllerModelFactory();
+const controllers = [];
 for (let i = 0; i < 2; i++) {
   const c = renderer.xr.getController(i);
+  controllers.push(c);
   c.addEventListener('select', () => {
     probeEvt('select', { mode: xrState.mode, placed: xrState.placed });
     // UI 面片优先：它们不在棋盘拾取平面上，必须单独测
@@ -855,6 +883,199 @@ function endXRSession() {
   if (s) s.end();
 }
 
+/* ============================ 特效（XR 安全） ============================
+   沉浸模式里没有后期合成可用，所以全部走前向渲染 + 加法混合：
+   - 粒子用「一个 Points 对象」承载整批，300 颗粒子也只占 1 次 draw call
+   - 所有发光材质 depthWrite:false，避免加法混合被深度排序切出硬边
+   - 面片数量与小尺寸控制 overdraw（Quest 上填充率才是瓶颈，不是顶点数） */
+const dotTex = (() => {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  const grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grd.addColorStop(0, 'rgba(255,255,255,1)');
+  grd.addColorStop(0.35, 'rgba(255,255,255,0.55)');
+  grd.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grd; g.fillRect(0, 0, 64, 64);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+})();
+
+function makePoints(count, size, opacity) {
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
+  const mat = new THREE.PointsMaterial({
+    size, map: dotTex, vertexColors: true, transparent: true, opacity,
+    blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true,
+  });
+  const p = new THREE.Points(geo, mat);
+  p.frustumCulled = false;
+  return p;
+}
+
+/* --- 星空穹顶：只在 VR / 桌面出现，AR 透视下必须隐藏（否则现实世界里挂满星星） --- */
+const STAR_N = 900;
+const stars = makePoints(STAR_N, 0.16, 0.85);
+(() => {
+  const pos = stars.geometry.attributes.position.array;
+  const col = stars.geometry.attributes.color.array;
+  const base = new THREE.Color();
+  for (let i = 0; i < STAR_N; i++) {
+    const u = Math.random() * 2 - 1, th = Math.random() * Math.PI * 2;
+    const r = 22 + Math.random() * 6, s = Math.sqrt(1 - u * u);
+    pos[i * 3] = r * s * Math.cos(th);
+    pos[i * 3 + 1] = Math.abs(r * u) * 0.7 - 2.5;
+    pos[i * 3 + 2] = r * s * Math.sin(th);
+    base.setHSL(0.55 + Math.random() * 0.12, 0.7, 0.55 + Math.random() * 0.35);
+    col[i * 3] = base.r; col[i * 3 + 1] = base.g; col[i * 3 + 2] = base.b;
+  }
+})();
+scene.add(stars);
+
+/* --- 环境浮尘：让棋盘"活着"，140 粒缓慢上浮并从顶部回收 --- */
+const DUST_N = 140;
+const dust = makePoints(DUST_N, 0.05, 0.5);
+const dustVel = new Float32Array(DUST_N);
+(() => {
+  const pos = dust.geometry.attributes.position.array;
+  const col = dust.geometry.attributes.color.array;
+  const span = GRID * CELL * 0.75;
+  const c = new THREE.Color();
+  for (let i = 0; i < DUST_N; i++) {
+    pos[i * 3] = (Math.random() - 0.5) * 2 * span;
+    pos[i * 3 + 1] = Math.random() * 1.6;
+    pos[i * 3 + 2] = (Math.random() - 0.5) * 2 * span;
+    c.setHSL(0.55 + Math.random() * 0.1, 0.8, 0.6);
+    col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+    dustVel[i] = 0.05 + Math.random() * 0.13;
+  }
+})();
+boardRoot.add(dust);
+
+/* --- 合成粒子爆发：单 Points 池，位置/速度/寿命三张表轮转 --- */
+const BURST_N = 320;
+const burstPts = makePoints(BURST_N, 0.09, 0.95);
+const bPos = burstPts.geometry.attributes.position.array;
+const bCol = burstPts.geometry.attributes.color.array;
+const bVel = new Float32Array(BURST_N * 3);
+const bLife = new Float32Array(BURST_N);
+let bCursor = 0;
+boardRoot.add(burstPts);
+
+function emitBurst(x, y, z, hex, n, speed) {
+  const c = new THREE.Color(hex);
+  for (let k = 0; k < n; k++) {
+    const i = bCursor; bCursor = (bCursor + 1) % BURST_N;
+    const th = Math.random() * Math.PI * 2, ph = Math.acos(Math.random() * 2 - 1);
+    const s = speed * (0.35 + Math.random() * 0.9);
+    bPos[i * 3] = x; bPos[i * 3 + 1] = y; bPos[i * 3 + 2] = z;
+    bVel[i * 3] = Math.sin(ph) * Math.cos(th) * s;
+    bVel[i * 3 + 1] = Math.abs(Math.cos(ph)) * s * 1.15;
+    bVel[i * 3 + 2] = Math.sin(ph) * Math.sin(th) * s;
+    // 同色微扰，避免一片纯色塑料感
+    bCol[i * 3] = Math.min(1, c.r + (Math.random() - 0.5) * 0.25);
+    bCol[i * 3 + 1] = Math.min(1, c.g + (Math.random() - 0.5) * 0.25);
+    bCol[i * 3 + 2] = Math.min(1, c.b + (Math.random() - 0.5) * 0.25);
+    bLife[i] = 1;
+  }
+}
+
+/* --- 冲击波环：4 个复用环面片，扩容 + 淡出 --- */
+const rings = [];
+for (let i = 0; i < 4; i++) {
+  const m = new THREE.Mesh(
+    new THREE.RingGeometry(0.36, 0.42, 64),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })
+  );
+  m.rotation.x = -Math.PI / 2;
+  m.visible = false;
+  m.renderOrder = 5;
+  boardRoot.add(m);
+  rings.push({ m, life: 0 });
+}
+let ringCursor = 0;
+function emitRing(x, z, hex, scale, speed) {
+  const r = rings[ringCursor]; ringCursor = (ringCursor + 1) % rings.length;
+  r.m.position.set(x, PICK_Y * 0.35, z);
+  r.m.material.color.set(hex);
+  r.m.scale.setScalar(0.35);
+  r.m.visible = true;
+  r.life = 1;
+  r.speed = speed || 2.4;
+  r.max = scale || 2.2;
+}
+
+/* --- 选中的竖直光柱：把"我选了哪颗"从俯视也能读出来 --- */
+const beam = new THREE.Sprite(new THREE.SpriteMaterial({
+  map: dotTex, color: 0x9fd8ff, transparent: true, opacity: 0.5,
+  blending: THREE.AdditiveBlending, depthWrite: false,
+}));
+beam.scale.set(0.26, 1.15, 1);
+beam.visible = false;
+beam.renderOrder = 6;
+boardRoot.add(beam);
+
+/* --- 瞄准光斑：射线落在棋盘哪一格，实时给反馈（也便于排查"点不到"） --- */
+const aimDot = new THREE.Sprite(new THREE.SpriteMaterial({
+  map: dotTex, color: 0xbfe4ff, transparent: true, opacity: 0.75,
+  blending: THREE.AdditiveBlending, depthWrite: false,
+}));
+aimDot.scale.setScalar(0.16);
+aimDot.visible = false;
+boardRoot.add(aimDot);
+
+function fxUpdate(dt, t) {
+  // 星空缓转
+  stars.rotation.y += dt * 0.012;
+
+  // 浮尘上升 + 顶部回收
+  const dp = dust.geometry.attributes.position.array;
+  const span = GRID * CELL * 0.75;
+  for (let i = 0; i < DUST_N; i++) {
+    dp[i * 3 + 1] += dustVel[i] * dt;
+    dp[i * 3] += Math.sin((t || 0) * 0.0006 + i) * dt * 0.02;
+    if (dp[i * 3 + 1] > 1.7) {
+      dp[i * 3 + 1] = 0;
+      dp[i * 3] = (Math.random() - 0.5) * 2 * span;
+      dp[i * 3 + 2] = (Math.random() - 0.5) * 2 * span;
+    }
+  }
+  dust.geometry.attributes.position.needsUpdate = true;
+
+  // 爆发粒子：受重力衰减，寿命到 0 时隐藏（写到板外会留残点，所以按 alpha 归零）
+  let live = 0;
+  for (let i = 0; i < BURST_N; i++) {
+    if (bLife[i] <= 0) continue;
+    live++;
+    bLife[i] = Math.max(0, bLife[i] - dt * 1.5);
+    bVel[i * 3 + 1] -= dt * 2.6;
+    bPos[i * 3] += bVel[i * 3] * dt;
+    bPos[i * 3 + 1] += bVel[i * 3 + 1] * dt;
+    bPos[i * 3 + 2] += bVel[i * 3 + 2] * dt;
+    const f = bLife[i];
+    bCol[i * 3] *= 1;                     // 颜色保持，靠整体 opacity 收
+    bVel[i * 3] *= 1 - dt * 1.4;
+    bVel[i * 3 + 2] *= 1 - dt * 1.4;
+    if (f === 0) { bPos[i * 3 + 1] = -999; }
+  }
+  if (live) {
+    burstPts.geometry.attributes.position.needsUpdate = true;
+    burstPts.geometry.attributes.color.needsUpdate = true;
+  }
+  burstPts.visible = live > 0;
+
+  // 冲击波环
+  for (const r of rings) {
+    if (r.life <= 0) continue;
+    r.life = Math.max(0, r.life - dt * r.speed);
+    const p = 1 - r.life;
+    r.m.scale.setScalar(0.35 + p * r.max);
+    r.m.material.opacity = r.life * 0.85;
+    if (r.life === 0) r.m.visible = false;
+  }
+}
 /* ============================ 主循环 ============================ */
 let orbit = 0;
 let lastFrameT = 0;
@@ -875,6 +1096,35 @@ renderer.setAnimationLoop((t) => {
     }
   }
   if (selRing.visible) selRing.rotation.z += dt * 1.5;
+  fxUpdate(dt, t);
+  // 透视模式下不能挂星空（现实世界里凭空出现星星）；VR/桌面保留
+  stars.visible = xrState.mode !== 'ar';
+  if (beam.visible) {
+    const p = 0.9 + Math.sin(t * 0.004) * 0.12;
+    beam.scale.set(0.26 * p, 1.15, 1);
+    beam.material.opacity = 0.38 + Math.sin(t * 0.006) * 0.14;
+  }
+  // 手柄射线落在棋盘哪一格：给实时光斑，顺便让"点不到"能当场看出来
+  if (renderer.xr.isPresenting && xrState.mode !== 'ar') {
+    let hitAny = false;
+    for (const c of controllers) {
+      if (!c.visible) continue;
+      setRayFrom(c);
+      const hit = raycaster.intersectObject(pickPlane, false)[0];
+      if (hit) {
+        const local = boardRoot.worldToLocal(hit.point.clone());
+        const idx = idxFromPoint(local);
+        if (idx >= 0) {
+          const { x, z } = cellPos(idx);
+          aimDot.position.set(x, PICK_Y + 0.01, z);
+          aimDot.visible = true;
+          hitAny = true;
+          break;
+        }
+      }
+    }
+    if (!hitAny) aimDot.visible = false;
+  } else if (aimDot.visible) aimDot.visible = false;
 
   // AR：hit-test 找真实平面；已锚定则用锚点位姿钉住棋盘
   if (renderer.xr.isPresenting && xrState.mode === 'ar') {
@@ -958,7 +1208,7 @@ toast('点击相邻同级星核合成');
 // 自动化测试钩子：只有带 ?debug=1 时才暴露，正常游玩路径不受影响
 if (new URLSearchParams(location.search).get('debug')) {
   window.__sc = {
-    boardRoot, camera, cellPos, tap,
+    boardRoot, camera, cellPos, tap, renderer, scene,
     board: () => board.slice(),
     stats: () => ({ score, merges, maxLv, over }),
     screenPos(idx) {
