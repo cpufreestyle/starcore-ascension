@@ -3,73 +3,138 @@
 > 合成游戏《合成星核》的 **MR 空间化新作**：星核棋盘锚定在真实桌面上，点击它即进入沉浸游玩。
 > 全部 3D 资产由 **Tripo API** 生成（25,000 API Credits，TRIPOTHON S1.5 发放）。
 
-参赛：PICO Space Program 2026（赛道 Spatial 空间应用创作，报名凭证 `PICO-76CF58CA9D`）
+参赛：PICO Space Program 2026（赛道 Spatial 空间应用创作，报名凭证 `PICO-76CF58CA9D`，提交截止 **2026-12-19 09:00**）
 　　　TRIPOTHON S1.5 Game Jam: Chapter Zero（TeamSpark，提交期 2027-01-01 → 01-31）
+
+仓库：`https://github.com/cpufreestyle/starcore-ascension`
+在线可玩：<https://3yjvevrl.qwenwork.host/>（QW Pages，V9）
+　　　　　`https://cpufreestyle.github.io/starcore-ascension/webxr/`（GitHub Pages，国内网络常不通）
 
 ## 目录
 
 ```
-spatial-app/   PICO Spatial SDK (Kotlin/Compose) 工程  ← PICO 参赛主体
-webxr/         Three.js / WebXR 原型（Tripo 参赛主体，浏览器即点即玩）
-design/        starcore.shared.json —— 引擎无关的数值与资产真源
-assets/        Tripo 生成的 8 级星核 GLB（export/ 为稳定命名导出包）
-scripts/tripo/ Tripo API 资产管线（熔断、断点续跑、积分台账）
-manifests/     资产生成配方（v1 失败版与 v2 定稿版都保留，作迭代证据）
-docs/          MR 交互规格
-preview/       资产与链式验收截图
+spatial-app/         PICO Spatial SDK (Kotlin/Compose) 工程  ← PICO 参赛主体
+  ├─ BUILD.md        构建环境、SDK 已核实符号、受阻路径与验证边界（先读这个）
+  ├─ DEVICE_TEST.md  PICO 真机验收清单 A1–A8 + 已知缺口
+  ├─ migration/      迁移工件 8 份（含 conversion-contract / verification-plan / admission-report）
+  └─ measurements/   源侧性能原始件（含 APK sha256）
+webxr/               Three.js / WebXR 原型（Tripo 参赛主体，浏览器即点即玩）
+  └─ vendor/three/   three 0.170 及其 loaders/postprocessing 的本地副本（无 CDN 依赖）
+design/              starcore.shared.json —— 引擎无关的数值与规则真源
+assets/              Tripo 生成的 8 级星核 GLB（export/ 为稳定命名导出包）
+scripts/tripo/       Tripo API 资产管线（熔断、断点续跑、积分台账）
+manifests/           资产生成配方（v1 失败版与 v2 定稿版都保留，作迭代证据）
+docs/                mr-interaction-spec.md（交互与规则规格）、quest3-deploy.md（Quest 部署与 MR 验收）
+reference/           源侧视觉基线截图 6 张（加载/就绪/选中/合成特效/窄屏/结束）
+preview/             资产链式验收与 A/B 截图
 ```
 
 ## 三态设计
 
-| 态 | 空间 | 内容 |
-|---|---|---|
-| ① 窗口态 | Shared Space | 主窗口（棋盘缩略 + 分数）+ 副窗口（8 级图鉴 / 排行）→ 满足「多窗口是基本要求」 |
-| ② 桌面锚定态 | MR 透视 | `PlaneTrackingManager.start()` + `subscribeAnchorUpdate { … AnchorUpdate.Event.ADDED }` 把 5×5 棋盘挂到真实桌面锚点，头显移动不漂 |
-| ③ 游玩态 | Full Space | 手柄射线点击棋盘（`InteractableComponent`）→ `context.openStage("GameStage")` 展开为沉浸舞台；`closeStage()` 返回 |
+| 态 | 空间 | WebXR 实现 | Kotlin 实现状态 |
+|---|---|---|---|
+| ① 窗口态 | Shared Space | 2D 面板 + 3D HUD 面板 | ⚠️ 仅单面板叠放，多窗口待做 |
+| ② 桌面锚定态 | MR 透视 | `hit-test` + `XRSpace.createAnchor` ✅ | ❌ **未实现**（用法已从官方样例核实，见 BUILD.md） |
+| ③ 游玩态 | Full Space | `immersive-vr` 会话 ✅ | ⚠️ 舞台入口沿用模板 `DefaultStage`，未自行 `openStage` |
 
-用到的 SDK 符号均来自本地官方示例 `spatial-sdk-guideline/examples/Plane.kt`（SDK 6.3.4），未使用推测 API。
+WebXR 侧是**可跑的参照实现**；Kotlin 侧的 ②（平面锚定）是当前最大的功能缺口。
 
 ## 快速开始
 
-**WebXR 原型**（零门槛，浏览器直接玩）
+**本地跑 WebXR / MR**
 
 ```bash
-python3 -m http.server 8791
-# 打开 http://localhost:8791/webxr/index.html
-# 加 ?debug=1 暴露自动化测试钩子（screenPos / pickAt / stats）
+python3 -m http.server 8080 --bind 127.0.0.1
+# http://localhost:8080/webxr/index.html
+# ?debug=1 暴露自动化钩子；?probe=1 开设备遥测回报；?bloom= ?glow= ?emis= 调画面
 ```
+
+**Quest 3 上验（不依赖外网，推荐）**
+
+```bash
+adb reverse tcp:8080 tcp:8080
+# 头显浏览器打开 http://localhost:8080/webxr/index.html?probe=1
+```
+WebXR 需要安全上下文：HTTPS 或经 `adb reverse` 的 localhost。详见 `docs/quest3-deploy.md`。
 
 **Spatial 工程**
 
 ```bash
-npm install -g @picoxr/pico-cli
-pico-cli project configure --platform spatial --yes   # 重新生成 .agents/（已在 .gitignore）
-pico-cli project compat                                # SDK 6.3.4 ↔ 模拟器 6.3.0：兼容
-./gradlew :app:assembleDebug
+export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home   # 必须 17
+export PICO_HOME="$HOME/Library/PICO/sdk"
+./gradlew :app:assembleDebug :app:testDebugUnitTest
+python3 .agents/skills/threejs-to-spatial/scripts/score_admission.py \
+  --inventory migration/capability-inventory.json --mapping migration/mapping-report.json \
+  --decision migration/degradation-decision.json --output migration/admission-report.json
 ```
 
-**真机部署**（朋友有 PICO 的话，走这条）
+## 数值与规则
 
-```bash
-adb devices
-pico-cli app install --apk app/build/outputs/apk/debug/app-debug.apk
-pico-cli app launch && pico-cli capture screenshot
-```
-
-## 数值与资产
-
-- 玩法规则、8 级半径/配色/发光曲线、性能预算全部读 `design/starcore.shared.json`；WebXR 原型已实际加载该文件运行（改数值只改这里）
-- 8 级星核单模型 1,098 → 3,508 三角面，满屏 25 颗最坏 ≈ 6.1 万面，适配移动端与 PICO
-- 生成配方：`text_to_image(seedream_v5)` → `image_to_model(H3.1)` → `mesh/decimate(v3.0 + smart_uv)`
-- Tripo 用量证明：`assets/models/starcore/tripo.lock.json`（逐条 task_id + 积分消耗）
+- 玩法规则、8 级半径/配色/发光曲线全部读 `design/starcore.shared.json`，三端共源
+- **规则已与已上线 2D 版对齐**（这是本轮的一次重要收回）：
+  - 点空位**仅取消选中**，不生成新核 —— 对齐 `arcade/games/starcore/js/game.js:750`
+  - 判负条件为「场上无任何可合成对」，且**满级不计入可合成对**（此前 lv8+lv8 被误算作有解）
+  - 反挫败门控只压制「补新核」，防死局兜底 `guaranteeMove()` 无条件执行
+    （原实现写在门控的 `return` 之后，导致「有空格、无对可合、又不判负」的软锁）
+  - 修前自动对局 28 次合成即软锁、最高 lv6；修后 **174–287 次合成、稳定到 lv8、0 软锁、正常判负**
 
 ## 当前状态（诚实标注）
 
-| 项 | 状态 |
-|---|---|
-| 8 级资产链 | ✅ 定稿，相邻 7 对经评审确认可区分 |
-| WebXR 玩法 | ✅ 自动对局实测：31–39 次合成、最高 lv6、无死局、0 JS 报错 |
-| Spatial 迁移 Phase 1–2 | ✅ 通过官方 `validate_inventory.py` / `validate_experience.py`（25 条能力、3 流程、4 输入） |
-| Spatial Phase 3（映射 + admission 打分） | ⬜ 未完成 |
-| Kotlin 业务代码 | ⬜ 未开始（脚手架已就绪） |
-| 平面锚定 / openStage 切换 | ⬜ **需真机验证**（模拟器无真实场景理解） |
+| 项 | 状态 | 证据 |
+|---|---|---|
+| 8 级资产链 | ✅ 定稿，相邻 7 对经评审可区分 | `preview/chain-final.png`、`assets/models/starcore/tripo.lock.json` |
+| WebXR 玩法 | ✅ 规则与 2D 对齐，自动对局到 lv8 | `spatial-app/measurements/source-scene-cost.json` |
+| WebXR 画面 | ✅ 双层 Sprite 光晕 + 分级自发光 + 粒子/冲击波/星空/飘分 | 高光像素 4.17%→13.31%（截图取像素） |
+| WebXR MR 放置 | ✅ hit-test + 锚点 + 放置后拖拽/旋转/升降/缩放 | `docs/quest3-deploy.md` |
+| Quest 3 WebXR 支持 | ✅ 设备自检回报 `vr:true, ar:true, gpu:Adreno 740` | 本机 http.server 访问日志 |
+| Spatial 迁移 Phase 1–3 | ✅ 全部通过官方校验器 | 见下「迁移工件」 |
+| admission 打分 | ✅ **97.89 / degraded_approved / admitted / 0 硬阻断** | `spatial-app/migration/admission-report.json` |
+| Kotlin 规则引擎 | ✅ **10 个单元测试全过** | `:app:testDebugUnitTest` |
+| Kotlin 场景与面板 | ⚠️ 已实现并能编译打包，**从未运行过** | `app-debug.apk` 49.0 MB，sha256 见 measurements |
+| 平面锚定（Kotlin） | ❌ 未实现 | — |
+| 多窗口（Kotlin） | ❌ 未实现，仅 `DefaultStage` 单舞台 | — |
+| XR 端 select 实测 | ❓ **无数据**：头显 `?probe=1` 尚未跑过 | 事件回报累计 0 次 |
+| TapTap 更新上线 | ⏸ 包体已传（ID 740236，`V-20261207` 待提审），**最后「提交审核」需本人点** | `arcade/dist/taptap/` |
+
+## 迁移工件（8 份，四个校验器全绿）
+
+```
+environment.json  source-project.json  capability-inventory.json   ← validate_inventory ✓
+experience-inventory.json  mapping-report.json  degradation-decision.json
+conversion-contract.json   ← validate_conversion_contract ✓（27 能力处置 / 16 资产 / web_experience 全映射）
+verification-plan.json     ← validate_experience(contract + plan) ✓
+admission-report.json      ← score_admission ✓ 97.89
+```
+
+证据条目已逐条自检：**37/37** 的 `file + line + symbol` 与当前源码对得上。
+
+## 已排除的自救路径（别重复尝试，结论有实测支撑）
+
+1. **本机 PICO 模拟器起不来**：`performBindImageMemory` Vulkan FATAL。宿主后端是 MoltenVK(Vulkan 1.1)，
+   崩在 `com.pico.xr.openxr_runtime` / `com.pico.mrservice` 导入宿主图像处。
+   改 `hw.gpu.mode` 无效——`pico-cli` 在命令行硬传 `-gpu angle_indirect -feature ...,VulkanNativeSwapchain`，
+   命令行优先于 AVD ini；绕过 CLI 直接起则因缺注入环境而静默退出。
+2. **无更新版模拟器可装**：6.3.1 / 6.4 ~ 6.10 在源上均无 artifact，6.3.0 是唯一版本。
+3. **非 PICO 安卓机代跑不行**：SM-S9380 上安装与起窗成功，但 SpatialApp 初始化即
+   `NoClassDefFoundError: com.spatial.app.SpatialContainerInfo` —— 该类由 PICO OS 框架提供，无回退路径。
+4. **three 走 CDN 会白屏**：`cdn.jsdelivr.net` 本机直连与走代理均 000；已 vendoring，验证 CDN 请求 0 次。
+5. **本机 overseas 路由不稳定**：github 一度经代理 503（已恢复）。
+
+→ 运行时画面只剩两条路：**PICO 真机**，或 **Windows + NVIDIA**。
+
+## 交接给下一步的待办
+
+1. **PICO 真机验收**（截止 12-19 前）：按 `spatial-app/DEVICE_TEST.md` 的 A1–A8 跑，回传 logcat + 录屏
+2. **Kotlin 平面锚定**：`PlaneTrackingManager.start()` + `subscribeAnchorUpdate` +
+   `MeshResource.loadFromPlaneAnchor`，用法已在 `BUILD.md` 核实；这是三态里唯一还没有的功能
+3. **Kotlin 多窗口**：评分硬要求，当前只有 `DefaultStage`
+4. **设备侧 optimization-report.json**：需要 `pico-cli perf` 原始件才能写，
+   刻意未用浏览器数据冒充（该报告禁止混用不同设备的测量）
+5. **残余性能风险**：源侧稳态平均 8.43ms，但最差帧 63.9ms 出现在对局中（约 lv8 爆发时刻），未在真机定位
+6. 若确认要走三端一致，需回头把 2D 上线版也加上「移动位置/调整」类交互，或明确记录 MR 独有
+
+## 需要人类本人做的事
+
+- **TapTap 后台点「提交审核」**（按你自己定的规矩，最后一步不由我代点）
+- **借到 PICO 真机**并开 USB 调试；戴上头显跑一次 `?probe=1`，我才能定性「点星核点不动」到底是 select 没触发还是射线打偏
+- Discord 账号手机验证（非参赛必需，已暂缓）
