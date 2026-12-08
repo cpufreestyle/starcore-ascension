@@ -1519,6 +1519,34 @@ addEventListener('resize', () => {
   composer.setSize(innerWidth, innerHeight);   // 合成器的离屏 target 要跟着窗口走
 });
 
+/* 纹理预热：three 是首次渲染到某纹理时才上传 GPU，于是所有"第一次"
+   （首次飘分、首次光晕、首次按钮显示）都会踩到一次上传卡顿。
+   实测最差 12 帧里有 7 帧伴随纹理上传，且全部落在开局 4.3–8.0 秒。
+   这里在进场前统一 initTexture，把上传成本从对局中挪到加载尾。 */
+const warmedTextures = (() => {
+  const seen = new Set();
+  const collect = (root) => {
+    root.traverse((o) => {
+      const mats = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+      for (const m of mats) {
+        if (!m) continue;
+        for (const key of ['map', 'emissiveMap', 'alphaMap', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap']) {
+          const t = m[key];
+          if (t && !seen.has(t)) {
+            seen.add(t);
+            try { renderer.initTexture(t); } catch (e) { /* 预上传失败则退回首次使用时上传 */ }
+          }
+        }
+      }
+    });
+  };
+  collect(scene);
+  // 关键：8 个模板此时还不在场景里（要到第一次 place() 才挂上），
+  // 所以每个等级"首次出现"时才上传纹理——实测尖峰正好集中在开局逐级首次合成时段
+  for (let lv = 1; lv <= MAX_LV; lv++) if (templates[lv]) collect(templates[lv]);
+  return seen.size;
+})();
+
 reset();
 toast('点击相邻同级星核合成');
 
@@ -1527,6 +1555,7 @@ if (new URLSearchParams(location.search).get('debug')) {
   window.__sc = {
     boardRoot, camera, cellPos, tap, renderer, scene,
     hintCount: () => hints.filter((h) => h.visible).length,
+    warmedTextures,
     popCount: () => pops.filter((p) => p.life > 0).length,
     // 调整系统可测钩子：偏移与最终变换是否真的复合正确
     setBase: (x, y, z, s) => {
