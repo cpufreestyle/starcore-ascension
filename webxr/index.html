@@ -112,6 +112,9 @@ async function enterXR(mode) {
     ? { requiredFeatures: ['local-floor'], optionalFeatures: ['hit-test', 'plane-detection', 'anchors', 'dom-overlay'], domOverlay: { root: document.body } }
     : { optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking'] };
   let session;
+  // framebufferScaleFactor 只在创建 layer 时被读取，必须在 requestSession 之前设
+  renderer.xr.setFramebufferScaleFactor(FSF);
+  renderer.xr.setFoveation(FFR);
   try {
     session = await navigator.xr.requestSession(mode === 'ar' ? 'immersive-ar' : 'immersive-vr', opts);
   } catch (e) {
@@ -124,6 +127,9 @@ async function enterXR(mode) {
     floor: renderer.xr.getReferenceSpace() ? 'ok' : 'none',
     frameRate: session.frameRate ?? null,
   });
+  xrRateApply(session);
+  applyXrQuality(0);
+  probeEvt('perf_setup', { foveation: FFR, fsf: FSF, targetRate: perfState.targetRate, shadows: perfState.shadows });
   xrState.mode = mode;
   xrState.placed = false;
   renderer.xr.setReferenceSpaceType('local-floor');
@@ -148,6 +154,23 @@ async function enterXR(mode) {
     xrState.adjust = false; xrState.dragging = false;
     if (typeof resetAdjust === 'function') resetAdjust();
     adjPanel.visible = false;
+    // 退出会话后恢复桌面/移动浏览器配置，别把 XR 降档带回 2D 页面
+    renderer.shadowMap.enabled = true;
+    if (typeof key !== 'undefined' && key) {
+      key.castShadow = true;
+      if (key.shadow && key.shadow.mapSize) key.shadow.mapSize.setScalar(1024);
+    }
+    perfState.level = 0; perfState.shadows = true; perfState.halo = 1;
+    perfState.dust = true; perfState.particle = 1;
+    if (typeof dust !== 'undefined') dust.visible = true;
+    if (typeof stars !== 'undefined') stars.visible = true;
+    for (const m of meshes) {
+      if (!m || !m.userData.glow) continue;
+      const [h, c] = m.userData.glow;
+      const r = TIER_R[m.userData.lv || 1] || 0.4;
+      h.scale.setScalar(r * 5.4);
+      c.scale.setScalar(r * 2.3);
+    }
     reticle.visible = false;
     scene.background = new THREE.Color(0x070b16);
     xrGroup.visible = true;
@@ -1158,6 +1181,7 @@ let bCursor = 0;
 boardRoot.add(burstPts);
 
 function emitBurst(x, y, z, hex, n, speed) {
+  n = Math.max(3, Math.round(n * perfState.particle));   // 降档时粒子预算在此统一收口
   const c = new THREE.Color(hex);
   for (let k = 0; k < n; k++) {
     const i = bCursor; bCursor = (bCursor + 1) % BURST_N;
@@ -1356,6 +1380,76 @@ function fxUpdate(dt, t) {
     if (p.life === 0) p.s.visible = false;
   }
 }
+/* ==================== XR 性能档（Quest 3 取向） ====================
+   Quest 3 是移动 GPU（Adreno 740），瓶颈顺序通常是：填充率 > 阴影 pass > 顶点。
+   所以按"先砍最贵的"排三档，并在沉浸会话内按帧窗口自动降档。
+   注意：固定注视点渲染（FFR）只在直接渲到眼缓冲时生效，中途换 render target 会被取消——
+   我们的 composer 只在非沉浸路径使用，因此 XR 内 FFR 是有效的。 */
+const PERF_Q = new URLSearchParams(location.search);
+const FFR = Math.min(1, Math.max(0, Number(PERF_Q.get('ffr') ?? 0.55)));       // fixed foveation
+const FSF = Math.min(2, Math.max(0.5, Number(PERF_Q.get('fsf') ?? 1.0)));      // framebuffer scale
+const XR_SHADOW_MAP = Math.max(256, Number(PERF_Q.get('xrs') ?? 512));
+
+const perfState = { level: 0, foveation: FFR, fsf: FSF, shadows: true, halo: 1, dust: true, particle: 1, targetRate: null };
+
+function applyXrQuality(level) {
+  perfState.level = level;
+  const shadows = level < 2;                       // 阴影 pass 大约等于把场景再画一遍
+  const shadowMap = level === 0 ? 1024 : XR_SHADOW_MAP;
+  const halo = level === 0 ? 1 : (level === 1 ? 0.78 : 0.6);
+  const particle = level === 0 ? 1 : (level === 1 ? 0.6 : 0.35);
+
+  renderer.shadowMap.enabled = shadows;
+  if (typeof key !== 'undefined' && key) {
+    key.castShadow = shadows;
+    if (key.shadow && key.shadow.mapSize) key.shadow.mapSize.setScalar(shadowMap);
+  }
+  perfState.shadows = shadows;
+  perfState.halo = halo;
+  perfState.dust = level < 1;
+  perfState.particle = particle;
+  if (typeof dust !== 'undefined') dust.visible = perfState.dust;
+  // 光晕是大幅面加法混合片，25 颗核 ×2 层就是 50 个 overdraw 源，缩尺寸最划算
+  for (const m of meshes) {
+    if (!m || !m.userData.glow) continue;
+    const [h, c] = m.userData.glow;
+    const r = TIER_R[m.userData.lv || 1] || 0.4;
+    h.scale.setScalar(r * 5.4 * halo);
+    c.scale.setScalar(r * 2.3 * halo);
+  }
+  if (typeof stars !== 'undefined') stars.visible = xrState.mode !== 'ar' && level < 2;
+  probeEvt('perf_level', { level, shadows, halo, particle });
+}
+
+// 帧窗口自适应：连续两个窗口超预算降一档，只降不升，避免来回抖动
+let perfWindowStart = 0, perfWindowFrames = 0, perfStreak = 0;
+function perfWatch(t, budgetMs) {
+  if (!renderer.xr.isPresenting) return;
+  if (!perfWindowStart) { perfWindowStart = t; return; }
+  perfWindowFrames++;
+  if (t - perfWindowStart < 1000) return;
+  const avg = (t - perfWindowStart) / Math.max(perfWindowFrames, 1);
+  if (avg > budgetMs) {
+    if (++perfStreak >= 2 && perfState.level < 2) {
+      perfStreak = 0;
+      applyXrQuality(perfState.level + 1);
+    }
+  } else perfStreak = 0;
+  perfWindowStart = t; perfWindowFrames = 0;
+}
+
+function xrRateApply(session) {
+  try {
+    const rates = session.supportedFrameRates;
+    if (rates && rates.length) {
+      const atLeast72 = Array.from(rates).filter((r) => r >= 72).sort((a, b) => a - b);
+      const pick = atLeast72[0] ?? null;
+      if (pick && pick !== session.frameRate) { session.updateTargetFrameRate(pick); perfState.targetRate = pick; }
+      else perfState.targetRate = session.frameRate ?? null;
+    }
+  } catch (e) { perfState.targetRate = session.frameRate ?? null; }
+}
+
 /* ============================ 主循环 ============================ */
 let orbit = 0;
 let lastFrameT = 0;
@@ -1377,6 +1471,11 @@ renderer.setAnimationLoop((t) => {
   }
   if (selRing.visible) selRing.rotation.z += dt * 1.5;
   fxUpdate(dt, t);
+  // XR 内按目标帧率算预算，留 15% 余量再判降档
+  if (renderer.xr.isPresenting) {
+    const rate = perfState.targetRate || renderer.xr.getSession?.()?.frameRate || 72;
+    perfWatch(t, (1000 / rate) * 1.15);
+  }
   // lv8 彩虹核：自发光色相缓转 + 亮度呼吸。材质按级共享，所以一次循环
   // 就能让场上所有 lv8 同步流转（也避免逐网格找材质）。
   if (rainbowMats.length) {
@@ -1555,6 +1654,9 @@ if (new URLSearchParams(location.search).get('debug')) {
   window.__sc = {
     boardRoot, camera, cellPos, tap, renderer, scene,
     hintCount: () => hints.filter((h) => h.visible).length,
+    xrPerf: () => ({ ...perfState }),
+    xrPerfSet: (lv) => applyXrQuality(lv),
+    xrPerfBudget: () => perfState.targetRate ? (1000 / perfState.targetRate) * 1.15 : null,
     warmedTextures,
     popCount: () => pops.filter((p) => p.life > 0).length,
     // 调整系统可测钩子：偏移与最终变换是否真的复合正确

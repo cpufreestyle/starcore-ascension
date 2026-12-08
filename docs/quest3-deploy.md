@@ -69,6 +69,36 @@ WebXR 的 anchor 是**不可变**的——没有"移动锚点"这种操作。所
 | 会话内文字提示 | 已修 | Quest/PICO 无 DOM Overlay，提示改为画进 3D HUD（已像素级验证） |
 | `dom-overlay` | optional 申请 | 支持则用，不支持不影响 |
 
+## Quest 3 性能档（已实现）
+
+移动 GPU 的瓶颈顺序是 **填充率 > 阴影 pass > 顶点**，降档按这个顺序砍。
+
+| 设置 | 默认 | 覆盖 | 备注 |
+|---|---|---|---|
+| Fixed foveation | 0.55 | `?ffr=0.8` | 仅在直接渲染到眼缓冲时生效；XR 路径不过 composer，故有效 |
+| Framebuffer scale | 1.0 | `?fsf=0.9` | 必须在 `requestSession` **之前**设 |
+| 目标帧率 | `supportedFrameRates` 中 ≥72 的最低档 | — | Meta：默认 72/90，勿假设 |
+| 阴影图 | 1024 | `?xrs=256` | 开销见下 |
+
+会话内每 1 秒测平均帧，连续两窗口超过「目标帧率 ×1.15」就自动降一档（只降不升，防抖）。
+
+### 阴影 pass 的真实开销（本地实测）
+
+`three` r170 中 `shadowMap.render()`（30081 行）先执行、`info.reset()`（30087 行）后执行，
+所以默认的 `renderer.info.render.calls` **不含阴影 pass**。用 `info.autoReset=false` 逐帧手测：
+
+| 档 | draw call/帧 | 峰值三角面 | 桌面 avg |
+|---|---|---|---|
+| 0 阴影 1024 | 93.0 | 97,955 | 13.91ms |
+| 1 阴影 512 | 85.3 | 63,222 | 13.90ms |
+| 2 关阴影 | 64.9 | 32,653 | 13.91ms |
+
+阴影每帧多 28 次调用、约 6.5 万面（25 颗星核重画一遍，几何负载约 3×）。
+桌面三档 wall-clock 无差别，**因此不宣称已测得设备收益**，只确认负载可降；
+原始数据在 `spatial-app/measurements/xr-performance-levels.json`。
+真机上请用 OVR Metrics Tool 或 `session.frameRate` 实测确认，并记录是否触发自动降档
+（触发说明预算估低或另有瓶颈）。
+
 ## 真机验收要点
 
 1. **A 透视与放置**：进入 MR 后是否看到真实房间；reticle 是否贴在地面/桌面；点一下棋盘是否钉在该处。

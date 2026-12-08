@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "measured_at_utc": "2026-12-08T16:23:53.282585Z",
+  "method": "Chrome DevTools Protocol，renderer.info.autoReset=false 后逐帧手动清零累加",
+  "why": "three r170 的 WebGLRenderer.render 先执行 shadowMap.render(30081)，再 info.reset()(30087)，因此默认的 renderer.info.render.calls 不含阴影 pass。之前记录的 73~96 一律只是主 pass，按 Meta 的 draw call 预算口径属于低报。",
+  "host": {
+    "browser": "Chrome 158 desktop",
+    "gpu": "Apple M5",
+    "note": "桌面三档 wall-clock 无差异，不能据此推断设备收益"
+  },
+  "levels": [
+    {
+      "level": 0,
+      "desc": "阴影 1024、光晕 1.0、浮尘开、粒子 1.0",
+      "avg_draw_calls_per_frame": 93.0,
+      "peak_triangles": 97955,
+      "avg_frame_ms": 13.91,
+      "worst_frame_ms": 16.3
+    },
+    {
+      "level": 1,
+      "desc": "阴影 512、光晕 0.78、浮尘关、粒子 0.6",
+      "avg_draw_calls_per_frame": 85.3,
+      "peak_triangles": 63222,
+      "avg_frame_ms": 13.9,
+      "worst_frame_ms": 16.2
+    },
+    {
+      "level": 2,
+      "desc": "关阴影、光晕 0.6、粒子 0.35、星空关",
+      "avg_draw_calls_per_frame": 64.9,
+      "peak_triangles": 32653,
+      "avg_frame_ms": 13.91,
+      "worst_frame_ms": 16.4
+    }
+  ],
+  "shadow_pass_cost": {
+    "extra_draw_calls": 28.1,
+    "extra_triangles": 65302,
+    "conclusion": "阴影 pass 把几何负载放大约 3 倍"
+  },
+  "quest_settings": {
+    "fixed_foveation": 0.55,
+    "framebuffer_scale_factor": 1.0,
+    "frame_rate_policy": "取 supportedFrameRates 中 >=72 的最低档",
+    "note": "setFramebufferScaleFactor 必须在 requestSession 之前调用；FFR 只在直接渲染到眼缓冲时生效，本项目 XR 路径不经过 composer，故有效"
+  },
+  "device_confirmation_required": true
+}

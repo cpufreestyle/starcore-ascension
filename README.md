@@ -134,8 +134,15 @@ admission-report.json      ← score_admission ✓ 97.89
    而 8 个星核模板在第一次 `place()` 前不在场景里，于是每个等级「首次出现」都踩一次上传卡顿
    （实测最差 12 帧中 7 帧伴随纹理上传，且集中在开局 4.3–8.0 秒）。
    进场前统一 `renderer.initTexture` 预热 45 张（含未入场的模板材质）后：对局中纹理上传 0 次，
-   最差帧 63.9ms → **15.9ms**，p95 14.9ms，峰值 96 draw call / ~74k 面。
+   最差帧 63.9ms → **15.9ms**，p95 14.9ms，峰值 96 draw call / ~74k 面（**仅主 pass**；含阴影 pass 的真实口径见下）。
    仍需在真机复测：桌面 Chrome 的上传代价与 Adreno 740 不可比
+6. **数字口径更正（重要）**：three r170 里 `shadowMap.render()`（30081 行）先执行、
+   `info.reset()`（30087 行）后执行，所以 `renderer.info.render.calls` **不含阴影 pass**。
+   此前交接里 73~96 的 draw call 都只是主 pass。用 `info.autoReset=false` 逐帧手测后的真实值：
+   档 0 = 93 call / 97,955 面，档 2（关阴影）= 64.9 call / 32,653 面
+   —— 阴影 pass 每帧多 28 次调用、约 6.5 万面（几何负载放大约 3 倍）。
+   桌面三档 wall-clock 无差异（13.9ms），因此**不宣称已测得设备收益**，
+   只确认负载指标可降；`spatial-app/measurements/xr-performance-levels.json`
 6. 若确认要走三端一致，需回头把 2D 上线版也加上「移动位置/调整」类交互，或明确记录 MR 独有
 
 ## 需要人类本人做的事
