@@ -34,7 +34,31 @@
 - Tripo 管线（manifest 驱动 + 熔断 + 台账）与 Kotlin 规则引擎模板（StarCoreGame.kt）
 - Kotlin 端 shared.json 读取（GameConfigJson）
 
-## 四、VR 化的关键决策（2D→MR 的差异点）
+## 三·五、对标参考：Jolly Match 3 MR（用户亲玩，公开资料拆解）
+
+确认用户玩过的是 JollyCo《Jolly Match 3 MR》（2025-06-19 上架 Meta Horizon，免费，4.6★，
+QLD XR Festival 2025 最佳 AR/MR 奖，1000+ 关卡）。**未反编译**——以下全部来自公开商店页与评测，
+机制不受版权保护，资产与代码零接触。
+
+用户最看重的是它的**特效演出**。评测原文印证：
+- "the effects and gameplay are so good and addictive"（store 评测 stew.659980）
+- "It doesn't just stay on the board, **stuff's literally flying around your space**"（JohnSmith91）
+- "some effects so vibrant they almost seem real"（zonathegamers 评测）
+
+**四条特效演出铁律（吸收进本方案）：**
+1. **特效越出棋盘**：特殊糖爆炸的粒子朝玩家空间飞 0.5–1m 再衰减；彩弹清除时碎片四散到桌面外。
+   星核粒子池加"溢出半径"参数即可。
+2. **道具实体化**：Hammer 是真的抓起来敲糖果（Unicorn/Space Kitty 同理是实体道具）。
+   本方案新增「锤子」：捏合抓起 → 物理敲击 → 消除被敲糖果。UI 按钮 → 肢体动作。
+3. **艳而不糊**：高自发光 + 加法混合（星核已就位），糖果爆裂加 emissive 闪烁峰值。
+4. **短局节奏**：30 步一局对齐 2D 版，适合头显"随手进出"。
+
+**它的差评即我们的机会**：Quest 3 上被抱怨"分辨率低、需要更好的抗锯齿"（miike_mm 评测）。
+我们的 PBR 贴图 + 各向异性 + foveation 调优正打在这个缺口上——清晰度是可以打过它的点。
+
+**记下不抄**（留存向，非 jam 作品该背的）：1000+ 关卡、周赛/队伍/排行榜、小岛建造装饰层、每日任务。
+
+
 
 | 决策 | 理由 |
 |---|---|

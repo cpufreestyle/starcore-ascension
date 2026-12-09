@@ -1,61 +1,167 @@
 {
-  "$comment": "糖果消消乐 MR 版数值真源。所有值逐条从 arcade/games/match3/game.js 提取（附行号），三端（WebXR/Kotlin/2D）共读此文件。标记 [vr] 的字段是 MR 版新增决策，不在 2D 版中。",
-  "board": {
-    "size": 8,
-    "$src": "game.js:8 BOARD_SIZE = 8",
-    "candyTypes": 6,
-    "$src2": "game.js:9 CANDY_TYPES = 6",
-    "colors": ["red", "blue", "green", "yellow", "purple", "orange"],
-    "$src3": "game.js:10 CANDY_COLORS",
-    "worldScale": 0.14,
-    "$vr": "8×8 棋盘按 0.14 缩放 ≈ 8×1.2=0.96m 桌面宽度； candies 格间距 0.15m",
-    "cellMeters": 0.15,
-    "candyFaceBudget": 900,
-    "$vr2": "64 格同屏最坏 64×900≈5.8万面，守住星核验证过的 <6 万面预算"
-  },
-  "rules": {
-    "match3Base": { "scorePerCandy": 30, "$src": "game.js:1281 base = match.length * 30" },
-    "match4": { "flatScore": 120, "creates": "striped", "$src": "game.js:1282 len==4 → 120；:819 横向 match 生成 striped-v" },
-    "match5Plus": { "flatScore": 500, "creates": "color-bomb", "$src": "game.js:1283 len>=5 → 500；:823-835" },
-    "comboMultiplier": { "perWave": "×comboCount", "cap": 50, "$src": "game.js:1285 total *= comboCount；:751 comboCount>50 break" },
-    "specialBlast": { "scorePerCell": 40, "$src": "game.js:1087/1111 toRemove.size * 40 * comboCount" },
-    "crossClear": "striped-h 清整行（game.js:898-899）；striped-v 清整列（:900-901）；cross 行+列（:902-905）；wrapped 3×3（:906-912）；特殊糖果被波及时链式扩散（:916-920）",
-    "specialCombos": "双 color-bomb=全屏（game.js:941-942 double-bomb）；其余组合见 checkSpecialCombination :925+",
-    "level": { "moves": 30, "targetScore": 1000, "$src": "game.js:54-55；递进公式源码未见显式线性式，移植时以 savegame 里的 moves/targetScore 为准 :1831-1833" },
-    "shuffle": "无可合对时洗牌，洗牌避免与上局相同类型聚集（game.js:1969 used.add((level*2+i)%CANDY_TYPES)）"
-  },
-  "candies": [
-    { "id": "red",    "shape": "gummy-bear",  "color": "#E53E3E", "matchColor": "red" },
-    { "id": "blue",   "shape": "jelly-drop",  "color": "#4299E1", "matchColor": "blue" },
-    { "id": "green",  "shape": "lime-wedge",  "color": "#48BB78", "matchColor": "green" },
-    { "id": "yellow", "shape": "star-lolly",  "color": "#F6E05E", "matchColor": "yellow" },
-    { "id": "purple", "shape": "grape-jelly", "color": "#B794F4", "matchColor": "purple" },
-    { "id": "orange", "shape": "orange-slice","color": "#F6AD55", "matchColor": "orange" },
-    { "$vr": "每色一个独立造型（不只变色）：3D 里剪影冗余辅助颜色识别（色弱友好），也便于抓取时手感区分" }
+ "$comment": "糖果消消乐 MR 版数值真源。所有值逐条从 arcade/games/match3/game.js 提取（附行号），三端（WebXR/Kotlin/2D）共读此文件。标记 [vr] 的字段是 MR 版新增决策，不在 2D 版中。",
+ "board": {
+  "size": 8,
+  "$src": "game.js:8 BOARD_SIZE = 8",
+  "candyTypes": 6,
+  "$src2": "game.js:9 CANDY_TYPES = 6",
+  "colors": [
+   "red",
+   "blue",
+   "green",
+   "yellow",
+   "purple",
+   "orange"
   ],
-  "specials": [
-    { "id": "striped-h", "structural": "横向缠绕条纹带的胶囊糖", "clears": "row", "candiesPerShape": 6 },
-    { "id": "striped-v", "structural": "纵向缠绕条纹带的立式糖柱", "clears": "column" },
-    { "id": "wrapped",   "structural": "两端拧结的扭角包装糖",     "clears": "3x3" },
-    { "id": "cross",     "structural": "十字网格编织糖",           "clears": "row+column" },
-    { "id": "color-bomb","structural": "撒满彩虹糖粒的球体",       "clears": "全屏同色" },
-    { "$vr": "特殊糖在 3D 里必须靠剪影区分（条纹方向/拧角/网格），不能只靠颜色——参照星核 lv1-v2 '换结构类别' 教训" }
-  ],
-  "interaction": {
-    "swap": "捏合抓取糖果 → 拖到相邻格 → 松手交换；非法交换（无可消）回弹并提示（对齐 2D 版 swap 校验 game.js:574+）",
-    "fallback": "射线指向 + 扳机点选两格（手柄路径，对齐星核已验证的单平面拾取）",
-    "feedback": "非法交换：糖果回弹动画 + HUD 提示；combo≥2 时波次横幅在棋盘上方 3D 呈现（对齐 2D showCombo :757）"
+  "$src3": "game.js:10 CANDY_COLORS",
+  "worldScale": 0.14,
+  "$vr": "8×8 棋盘按 0.14 缩放 ≈ 8×1.2=0.96m 桌面宽度； candies 格间距 0.15m",
+  "cellMeters": 0.15,
+  "candyFaceBudget": 900,
+  "$vr2": "64 格同屏最坏 64×900≈5.8万面，守住星核验证过的 <6 万面预算"
+ },
+ "rules": {
+  "match3Base": {
+   "scorePerCandy": 30,
+   "$src": "game.js:1281 base = match.length * 30"
   },
-  "fx": {
-    "particles": "复用星核单 Points 粒子池（1 draw call），粒子色取被消糖果配色",
-    "specialBlast": "striped=沿行/列的光束扫过；wrapped=球面冲击波（复用 RingGeometry 池）；color-bomb=全屏同色糖果依次爆裂",
-    "combo": "combo≥2 波次文字用 CanvasTexture 飘字（复用星核 pop 纹理池，纹理数恒定）"
+  "match4": {
+   "flatScore": 120,
+   "creates": "striped",
+   "$src": "game.js:1282 len==4 → 120；:819 横向 match 生成 striped-v"
   },
-  "assetPipeline": {
-    "route": "B（text-to-image 5 → image-to-model 30 → decimate 35，参照 manifests/starcore.json 已验证配方）",
-    "candidates": 2,
-    "budgetCredits": { "baseCandies": 640, "specials": 400, "decimate": 385, "total": 1425, "note": "6 基础糖 ×2 候选×35 + 5 特殊糖 ×2×40 + 11 个减面×35；余额 22,795 覆盖 16 倍" },
-    "promptFormula": "perfectly symmetrical / sharp clean silhouette / orthographic front view / solid dark background / no debris, no spikes（星核 A/B 胜出公式）",
-    "negativePrompt": "shards, debris, jagged, exploded fragments"
+  "match5Plus": {
+   "flatScore": 500,
+   "creates": "color-bomb",
+   "$src": "game.js:1283 len>=5 → 500；:823-835"
+  },
+  "comboMultiplier": {
+   "perWave": "×comboCount",
+   "cap": 50,
+   "$src": "game.js:1285 total *= comboCount；:751 comboCount>50 break"
+  },
+  "specialBlast": {
+   "scorePerCell": 40,
+   "$src": "game.js:1087/1111 toRemove.size * 40 * comboCount"
+  },
+  "crossClear": "striped-h 清整行（game.js:898-899）；striped-v 清整列（:900-901）；cross 行+列（:902-905）；wrapped 3×3（:906-912）；特殊糖果被波及时链式扩散（:916-920）",
+  "specialCombos": "双 color-bomb=全屏（game.js:941-942 double-bomb）；其余组合见 checkSpecialCombination :925+",
+  "level": {
+   "moves": 30,
+   "targetScore": 1000,
+   "$src": "game.js:54-55；递进公式源码未见显式线性式，移植时以 savegame 里的 moves/targetScore 为准 :1831-1833"
+  },
+  "shuffle": "无可合对时洗牌，洗牌避免与上局相同类型聚集（game.js:1969 used.add((level*2+i)%CANDY_TYPES)）"
+ },
+ "candies": [
+  {
+   "id": "red",
+   "shape": "gummy-bear",
+   "color": "#E53E3E",
+   "matchColor": "red"
+  },
+  {
+   "id": "blue",
+   "shape": "jelly-drop",
+   "color": "#4299E1",
+   "matchColor": "blue"
+  },
+  {
+   "id": "green",
+   "shape": "lime-wedge",
+   "color": "#48BB78",
+   "matchColor": "green"
+  },
+  {
+   "id": "yellow",
+   "shape": "star-lolly",
+   "color": "#F6E05E",
+   "matchColor": "yellow"
+  },
+  {
+   "id": "purple",
+   "shape": "grape-jelly",
+   "color": "#B794F4",
+   "matchColor": "purple"
+  },
+  {
+   "id": "orange",
+   "shape": "orange-slice",
+   "color": "#F6AD55",
+   "matchColor": "orange"
+  },
+  {
+   "$vr": "每色一个独立造型（不只变色）：3D 里剪影冗余辅助颜色识别（色弱友好），也便于抓取时手感区分"
   }
+ ],
+ "specials": [
+  {
+   "id": "striped-h",
+   "structural": "横向缠绕条纹带的胶囊糖",
+   "clears": "row",
+   "candiesPerShape": 6
+  },
+  {
+   "id": "striped-v",
+   "structural": "纵向缠绕条纹带的立式糖柱",
+   "clears": "column"
+  },
+  {
+   "id": "wrapped",
+   "structural": "两端拧结的扭角包装糖",
+   "clears": "3x3"
+  },
+  {
+   "id": "cross",
+   "structural": "十字网格编织糖",
+   "clears": "row+column"
+  },
+  {
+   "id": "color-bomb",
+   "structural": "撒满彩虹糖粒的球体",
+   "clears": "全屏同色"
+  },
+  {
+   "$vr": "特殊糖在 3D 里必须靠剪影区分（条纹方向/拧角/网格），不能只靠颜色——参照星核 lv1-v2 '换结构类别' 教训"
+  }
+ ],
+ "interaction": {
+  "swap": "捏合抓取糖果 → 拖到相邻格 → 松手交换；非法交换（无可消）回弹并提示（对齐 2D 版 swap 校验 game.js:574+）",
+  "fallback": "射线指向 + 扳机点选两格（手柄路径，对齐星核已验证的单平面拾取）",
+  "feedback": "非法交换：糖果回弹动画 + HUD 提示；combo≥2 时波次横幅在棋盘上方 3D 呈现（对齐 2D showCombo :757）"
+ },
+ "fx": {
+  "particles": "复用星核单 Points 粒子池（1 draw call），粒子色取被消糖果配色",
+  "specialBlast": "striped=沿行/列的光束扫过；wrapped=球面冲击波（复用 RingGeometry 池）；color-bomb=全屏同色糖果依次爆裂",
+  "combo": "combo≥2 波次文字用 CanvasTexture 飘字（复用星核 pop 纹理池，纹理数恒定）",
+  "overflow": {
+   "radius": "0.5-1m 朝玩家空间",
+   "note": "对标 Jolly Match 3 MR 'stuff flying around your space'；星核粒子池加溢出半径参数"
+  }
+ },
+ "assetPipeline": {
+  "route": "B（text-to-image 5 → image-to-model 30 → decimate 35，参照 manifests/starcore.json 已验证配方）",
+  "candidates": 2,
+  "budgetCredits": {
+   "baseCandies": 640,
+   "specials": 400,
+   "decimate": 385,
+   "total": 1425,
+   "note": "6 基础糖 ×2 候选×35 + 5 特殊糖 ×2×40 + 11 个减面×35；余额 22,795 覆盖 16 倍"
+  },
+  "promptFormula": "perfectly symmetrical / sharp clean silhouette / orthographic front view / solid dark background / no debris, no spikes（星核 A/B 胜出公式）",
+  "negativePrompt": "shards, debris, jagged, exploded fragments"
+ },
+ "boosters": [
+  {
+   "id": "hammer",
+   "form": "实体锤子：捏合抓起 → 物理敲击糖果 → 消除",
+   "$note": "道具实体化是 MR 三消特效演出核心，UI 按钮→肢体动作"
+  }
+ ],
+ "$reference": {
+  "game": "Jolly Match 3 MR (JollyCo, 2025-06, Meta Horizon, 4.6★)",
+  "method": "公开商店页与评测拆解，未反编译",
+  "userFocus": "特效演出"
+ }
 }
