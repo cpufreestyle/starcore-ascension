@@ -97,7 +97,7 @@ python3 .agents/skills/threejs-to-spatial/scripts/score_admission.py \
 | XR 端 select 实测 | ❓ **无数据**：头显 `?probe=1` 尚未跑过 | 事件回报累计 0 次 |
 | TapTap 更新上线 | ⏸ 包体已传（ID 740236，`V-20261207` 待提审），**最后「提交审核」需本人点** | `arcade/dist/taptap/` |
 | Tripo 余额 | **22,795 积分**（熔断线 9,000 从未触碰；HD 重贴共耗 440） | `tripo.lock.json` 台账 |
-| 下一项目：糖果 MR | 🟢 资产链完成（11 GLB 全部 ≤900 面，64 格最坏 57,344 面）+ WebXR 原型上线（500 局自动验证无死局）；待真机验收 | `webxr/candy.html`、`assets/export/candy.manifest.json`、`design/candy.shared.json` |
+| 糖果 MR | 🟢 已拆独立仓库 `cpufreestyle/candy-match3-mr`（public，Pages 已上线并实测可玩），本仓保留同源副本 | 线上 `https://cpufreestyle.github.io/candy-match3-mr/webxr/candy.html` · `webxr/candy.html`、`assets/export/candy.manifest.json` |
 
 ## 迁移工件（8 份，四个校验器全绿）
 
