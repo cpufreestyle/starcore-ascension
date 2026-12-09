@@ -12,14 +12,28 @@ data class GameConfig(
     val scorePerMerge: Int = 10,
     val spawnCadence: Int = 4,
     val spawnExtra: Int = 1,
+    val spawnBase: Int = 1,
     val antiFrustrationFreeCells: Int = 3,
     val burstClearsUpTo: Int = 4,
     val scorePerCleared: Int = 8,
+    /** 棋盘整体缩放到真实桌面尺度：6.5 单位 × 0.16 ≈ 1.04 m（不缩放会摆出一张 6 m 的棋盘） */
+    val worldScale: Float = 0.16f,
+    /** 拾取平面高度（与 WebXR 侧 pickPlaneHeight 同源） */
+    val pickPlaneHeight: Float = 0.42f,
     val tierRadius: FloatArray = floatArrayOf(0f, 0.30f, 0.34f, 0.38f, 0.43f, 0.48f, 0.53f, 0.58f, 0.64f),
     val tierColorHex: IntArray = intArrayOf(
         0, 0x5B8DEF, 0x4FD1C5, 0x68D391, 0xF6E05E, 0xF6AD55, 0xFC8181, 0xB794F4, 0xF687B3
     ),
-)
+    val tierEmissive: FloatArray = FloatArray(9) { 1f },
+) {
+    init {
+        require(grid > 1) { "grid 必须大于 1" }
+        require(worldScale > 0f) { "worldScale 必须为正" }
+        require(tierRadius.size >= maxLevel + 1) { "tierRadius 至少要有 maxLevel+1 项，实际 ${tierRadius.size}" }
+        require(tierColorHex.size >= maxLevel + 1) { "tierColorHex 至少要有 maxLevel+1 项" }
+        require(tierEmissive.size >= maxLevel + 1) { "tierEmissive 至少要有 maxLevel+1 项" }
+    }
+}
 
 /**
  * 合成星核规则引擎（纯 Kotlin，不依赖 Spatial SDK，可单元测试）。
@@ -125,7 +139,7 @@ class StarCoreGame(
             val cleared = burst()
             return TapResult.Merged(index, lv, burstCleared = cleared)
         }
-        val extra = if (merges % config.spawnCadence == 0) 1 + config.spawnExtra else 1
+        val extra = if (merges % config.spawnCadence == 0) config.spawnBase + config.spawnExtra else config.spawnBase
         spawn(extra)
         return TapResult.Merged(index, lv)
     }

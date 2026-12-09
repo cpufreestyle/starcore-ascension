@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cpufreestyle.starcore.spatial.R
 import com.cpufreestyle.starcore.spatial.game.GameConfig
+import com.cpufreestyle.starcore.spatial.game.GameConfigJson
 import com.cpufreestyle.starcore.spatial.game.StarCoreGame
 import com.pico.spatial.ui.design.PicoTheme
 import com.pico.spatial.ui.design.Text
@@ -38,7 +39,19 @@ fun HomeStage() {
     }
 
     var configKey by remember { mutableIntStateOf(0) }
-    val game = remember(configKey) { StarCoreGame(GameConfig()).also { it.reset() } }
+    // 数值从随包的 design/starcore.shared.json 读，与 WebXR / 2D 同一真源；
+    // 读不到时退回内置默认并明确提示，避免悄悄跑着一套不一致的数值
+    val sharedOk = remember { mutableStateOf(true) }
+    val cfg = remember {
+        runCatching {
+            context.assets.open("design/starcore.shared.json")
+                .bufferedReader().use { GameConfigJson.parse(it.readText()) }
+        }.getOrElse {
+            sharedOk.value = false
+            GameConfig()
+        }
+    }
+    val game = remember(configKey) { StarCoreGame(cfg).also { it.reset() } }
     // 提示文案在组合期取出，clickable/remember 里不能再调用 @Composable 函数
 
     var score by remember { mutableIntStateOf(0) }
@@ -75,6 +88,10 @@ fun HomeStage() {
                 style = PicoTheme.typography.titleMedium,
             )
             Text(message, style = PicoTheme.typography.bodyMedium)
+            Text(
+                if (sharedOk.value) "数值源：shared.json ✓" else "数值源：内置默认（未能读取 shared.json）",
+                style = PicoTheme.typography.bodySmall,
+            )
             Text(
                 stringResource(R.string.panel_restart),
                 style = PicoTheme.typography.bodyMedium,

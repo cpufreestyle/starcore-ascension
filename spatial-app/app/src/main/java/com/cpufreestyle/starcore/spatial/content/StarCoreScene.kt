@@ -32,6 +32,7 @@ import com.pico.spatial.ui.foundation.content.setAccessibilityActions
 import com.pico.spatial.ui.foundation.gesture.TargetEntity
 import com.pico.spatial.ui.foundation.gesture.detectSpatialTapGesture
 import com.cpufreestyle.starcore.spatial.R
+import com.cpufreestyle.starcore.spatial.game.Offset
 import com.cpufreestyle.starcore.spatial.game.StarCoreGame
 import java.util.IdentityHashMap
 import kotlinx.coroutines.CoroutineScope
@@ -74,6 +75,15 @@ class StarCoreBoard(
     private val entityToIndex = IdentityHashMap<Entity, Int>()
     private val pools = HashMap<Int, MutableList<Entity>>()
     private val loading = HashSet<Int>()
+
+    /** 平面锚定：把棋盘挂到检测到的桌面上。选面与位姿复合的逻辑在纯函数层，有单元测试。 */
+    private val anchoring = PlaneAnchoring(
+        host = root,
+        onStatus = onMessage,
+        vizParent = boardRoot,
+        showWireframe = true,
+        hostScale = cfg.worldScale,
+    )
     /** 等待注册可访问性动作的实体 -> 格子索引（注册需要 SpatialViewContent，只能在 content 回调里做）。 */
     private val pendingA11y = IdentityHashMap<Entity, Int>()
 
@@ -96,7 +106,13 @@ class StarCoreBoard(
         started = true
         buildSockets()
         root.addChild(boardRoot)
+        // 不缩放会摆出一张 6 米宽的棋盘：5×1.2=6 单位，需按 shared.json 的
+        // arWorldScale(0.16) 缩到约 1 米，才符合"放在真实桌面上"的设计
+        root.components[TransformComponent::class.java]?.setScaleVector(
+            Vector3(cfg.worldScale, cfg.worldScale, cfg.worldScale)
+        )
         for (lv in 1..cfg.maxLevel) loadTier(lv)
+        anchoring.start()
     }
 
     private fun buildSockets() {
@@ -265,6 +281,13 @@ class StarCoreBoard(
         }.also { sync() }
     }
 
+    /** 放置后的微调：只改本地偏移，锚点位姿保持不变。 */
+    fun adjustPlacement(dx: Float = 0f, dy: Float = 0f, dz: Float = 0f, yawDeg: Float = 0f, scale: Float = 1f) {
+        anchoring.setOffset(Offset(dx = dx, dy = dy, dz = dz, yawDeg = yawDeg, scale = scale))
+    }
+
+    fun resetPlacement() = anchoring.resetOffset()
+
     fun clearSelection() {
         selected = -1
         sync()
@@ -272,6 +295,7 @@ class StarCoreBoard(
 
     /** 只销毁本对象创建的实体与资源（SDK 规则 ECS-01：不要销毁外部拥有的实体）。 */
     fun dispose() {
+        anchoring.stop()
         for (list in pools.values) list.forEach { it.destroy() }
         pools.clear()
         entityToIndex.clear()
