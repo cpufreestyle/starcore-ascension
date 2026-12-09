@@ -42,7 +42,7 @@ const TIERS = {
   'core-lv7': { lv: 7, color: '#b794f4', r: 0.58 },
   'core-lv8-rainbow': { lv: 8, color: '#f687b3', r: 0.64 },
 };
-const ASSET_V = 8;   // 资产更新后 +1：python http.server 无缓存头，浏览器会启发式缓存旧 GLB（实测踩过）
+const ASSET_V = 10;   // 资产更新后 +1：python http.server 无缓存头，浏览器会启发式缓存旧 GLB（实测踩过）
 const spec = (new URLSearchParams(location.search).get('ids') ||
   'core-lv1:cand-1,core-lv4:cand-1,core-lv8-rainbow:cand-1');
 const jobs = spec.split(',').map(s => {

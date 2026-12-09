@@ -413,14 +413,24 @@ function normalize(src, lv) {
   const size = box.getSize(new THREE.Vector3());
   const center = box.getCenter(new THREE.Vector3());
   const k = (TIER_R[lv] * 2) / Math.max(size.x, size.y, size.z);
+  const maxAniso = renderer.capabilities.getMaxAnisotropy();
   src.traverse(o => {
     if (!o.isMesh) return;
     o.castShadow = true;
+    // 各向异性过滤：GLB 贴图默认各向同性，斜视角（MR 里棋盘几乎总在桌面上被斜看）会糊。
+    // 开到设备上限是免费的清晰度；纹理缓存共享同一张图，只需设一次即影响所有实例。
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    for (const m of mats) {
+      if (!m) continue;
+      for (const key of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap']) {
+        const t = m[key];
+        if (t && t.anisotropy !== undefined && t.anisotropy < maxAniso) t.anisotropy = maxAniso;
+      }
+    }
     // 分级自发光：强度取 shared.json 的 emissiveIntensity（0.28→0.98 随等级线性升），
     // 色调取该级配色。此前注释写着"分级自发光"但没有任何地方应用它，等于没做。
     // 过曝可用 ?emis=0.5 压暗，?emis=0 关闭。
     if (EMIS_MUL > 0) {
-      const mats = Array.isArray(o.material) ? o.material : [o.material];
       for (const m of mats) {
         if (!m || !('emissive' in m)) continue;
         m.emissive = new THREE.Color(TIER_C[lv]);
@@ -438,7 +448,7 @@ function normalize(src, lv) {
 }
 
 const loader = new GLTFLoader();
-const ASSET_V = 8;   // 资产更新后 +1：规避浏览器启发式缓存（http.server 不带缓存头，实测踩过）
+const ASSET_V = 10;   // 资产更新后 +1：规避浏览器启发式缓存（http.server 不带缓存头，实测踩过）
 const loadOne = (url) => new Promise((res, rej) => loader.load(url + '?v=' + ASSET_V, res, undefined, rej));
 
 try {
