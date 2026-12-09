@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>糖果消消乐 MR — 原型</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #101018; overflow: hidden;
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; color: #f0e9ff; }
+  canvas { display: block; }
+  #hud { position: fixed; left: 0; right: 0; top: 0; padding: 10px 14px; display: flex; gap: 18px;
+    align-items: baseline; pointer-events: none; text-shadow: 0 1px 4px #000; font-size: 14px; }
+  #hud .k { color: #a89ecb; font-size: 11px; letter-spacing: .06em; }
+  #hud .v { font-size: 20px; font-weight: 600; }
+  #tip { position: fixed; left: 14px; bottom: 12px; font-size: 12px; color: #a49cc7; text-shadow: 0 1px 4px #000; }
+  #toast { position: fixed; left: 50%; top: 64px; transform: translateX(-50%); font-size: 16px; font-weight: 600;
+    background: rgba(40,30,70,.85); border: 1px solid rgba(190,160,255,.35); padding: 7px 16px; border-radius: 20px;
+    opacity: 0; transition: opacity .25s; pointer-events: none; }
+  #loading { position: fixed; inset: 0; display: grid; place-content: center; gap: 10px; background: #101018;
+    font-size: 14px; color: #a49cc7; text-align: center; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div id="loading">正在载入 11 颗糖果（Tripo 生成）…<small id="loadsub">0 / 11</small></div>
+<div id="hud" class="hidden">
+  <div><div class="k">分数</div><div class="v" id="score">0</div></div>
+  <div><div class="k">目标</div><div class="v" id="target">1000</div></div>
+  <div><div class="k">剩余步数</div><div class="v" id="moves">30</div></div>
+  <div><div class="k">Combo</div><div class="v" id="combo">–</div></div>
+</div>
+<div id="tip" class="hidden">点击一颗糖果，再点相邻糖果交换。三连即消除，30 步内达到目标分。</div>
+<div id="toast"></div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "./vendor/three/build/three.module.js",
+  "three/addons/": "./vendor/three/examples/jsm/"
+}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { CandyGame } from './candy-engine.js';
+
+/* 数值真源：design/candy.shared.json —— 规则引擎也读它 */
+const SHARED = await (await fetch('../design/candy.shared.json?v=1')).json();
+const B = SHARED.board;
+const GRID = B.size, CELL = B.cellMeters;      // 8 × 0.15m
+const game = new CandyGame(SHARED, Date.now() % 1e9);
+
+/* ---------- 渲染器 / 场景 ---------- */
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.xr.enabled = true;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x101018);
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.05, 40);
+camera.position.set(0, 1.6, 1.55);
+camera.lookAt(0, 0, 0);
+
+scene.add(new THREE.HemisphereLight(0xd0c4ff, 0x141020, 0.7));
+const key = new THREE.DirectionalLight(0xffffff, 2.0);
+key.position.set(1.2, 3, 1.0);
+key.castShadow = true;
+key.shadow.mapSize.set(1024, 1024);
+key.shadow.camera.left = -1; key.shadow.camera.right = 1;
+key.shadow.camera.top = 1; key.shadow.camera.bottom = -1;
+scene.add(key);
+
+/* ---------- XR 状态（对齐星核原型的双模式入口） ---------- */
+const xrState = { mode: null, placed: false, hitTestSource: null, viewerSpace: null, anchor: null };
+const probeEvt = (name, data) => {
+  if (!new URLSearchParams(location.search).get('probe')) return;
+  try { new Image().src = '../__xrev?n=' + encodeURIComponent(name) + '&d=' + encodeURIComponent(JSON.stringify(data || {})) + '&t=' + Date.now(); } catch (e) {}
+};
+
+async function enterXR(mode) {
+  const opts = mode === 'ar'
+    ? { requiredFeatures: ['local-floor'], optionalFeatures: ['hit-test', 'anchors', 'dom-overlay'], domOverlay: { root: document.body } }
+    : { optionalFeatures: ['local-floor', 'hand-tracking'] };
+  let session;
+  try { session = await navigator.xr.requestSession(mode === 'ar' ? 'immersive-ar' : 'immersive-vr', opts); }
+  catch (e) { probeEvt('session_fail', { mode, msg: String(e?.message || e).slice(0, 120) }); toast('进入失败：' + e?.message); return; }
+  probeEvt('session_start', { mode });
+  xrState.mode = mode; xrState.placed = false;
+  renderer.xr.setReferenceSpaceType('local-floor');
+  await renderer.xr.setSession(session);
+  if (mode === 'ar') {
+    scene.background = null;
+    boardRoot.visible = false;
+    xrState.viewerSpace = await session.requestReferenceSpace('viewer');
+    xrState.hitTestSource = await session.requestHitTestSource({ space: xrState.viewerSpace });
+    if (typeof session.initiateRoomCapture === 'function') session.initiateRoomCapture().catch(() => {});
+  }
+  session.addEventListener('end', () => {
+    xrState.mode = null; xrState.placed = false; xrState.hitTestSource = null; xrState.anchor = null;
+    scene.background = new THREE.Color(0x101018);
+    boardRoot.visible = true; reticle.visible = false;
+    boardRoot.position.set(0, 0, 0); boardRoot.rotation.set(0, 0, 0); boardRoot.scale.setScalar(1);
+  });
+}
+
+function buildXrButtons() {
+  const bar = document.createElement('div');
+  bar.style.cssText = 'position:fixed;right:14px;bottom:12px;display:flex;gap:10px;z-index:10';
+  const mk = (label, mode, enabled) => {
+    const b = document.createElement('button');
+    b.textContent = label;
+    b.style.cssText = 'min-height:56px;min-width:56px;padding:16px 22px;border-radius:28px;border:1px solid rgba(190,160,255,.4);background:rgba(30,24,56,.85);color:#f0e9ff;font-size:18px;cursor:pointer';
+    if (!enabled) b.style.opacity = '.4';
+    b.onclick = () => enterXR(mode);
+    bar.appendChild(b);
+  };
+  const vr = navigator.xr?.isSessionSupported?.('immersive-vr').catch(() => false) ?? Promise.resolve(false);
+  const ar = navigator.xr?.isSessionSupported?.('immersive-ar').catch(() => false) ?? Promise.resolve(false);
+  Promise.all([vr, ar]).then(([hasVr, hasAr]) => {
+    mk('进入 VR', 'vr', hasVr);
+    mk('进入 MR（透视）', 'ar', hasAr);
+    if (new URLSearchParams(location.search).get('probe')) {
+      new Image().src = '../__xrprobe?t=' + Date.now() + '&d=' + encodeURIComponent(JSON.stringify({ vr: !!hasVr, ar: !!hasAr, ua: navigator.userAgent.slice(0, 90) }));
+    }
+    document.body.appendChild(bar);
+  });
+}
+buildXrButtons();
+
+/* hit-test 放置环 */
+const reticle = new THREE.Mesh(
+  new THREE.RingGeometry(0.09, 0.115, 32).rotateX(-Math.PI / 2),
+  new THREE.MeshBasicMaterial({ color: 0xb0a0ff })
+);
+reticle.matrixAutoUpdate = false;
+reticle.visible = false;
+scene.add(reticle);
+
+/* ---------- 棋盘与糖果 ---------- */
+const boardRoot = new THREE.Group();   // AR 下被锚定到桌面
+scene.add(boardRoot);
+
+const boardBase = new THREE.Mesh(
+  new THREE.BoxGeometry(GRID * CELL + 0.06, 0.012, GRID * CELL + 0.06),
+  new THREE.MeshStandardMaterial({ color: 0x2a2440, roughness: 0.7, metalness: 0.1 })
+);
+boardBase.position.y = -0.006;
+boardBase.receiveShadow = true;
+boardRoot.add(boardBase);
+
+const ASSETS = {
+  0: 'candy-red', 1: 'candy-blue', 2: 'candy-green', 3: 'candy-yellow', 4: 'candy-purple', 5: 'candy-orange',
+  'striped-h': 'candy-special-striped-h', 'striped-v': 'candy-special-striped-v',
+  'wrapped': 'candy-special-wrapped', 'cross': 'candy-special-cross', 'color-bomb': 'candy-special-color-bomb',
+};
+const cellPos = (r, c) => ({
+  x: (c - (GRID - 1) / 2) * CELL,
+  z: (r - (GRID - 1) / 2) * CELL,
+});
+
+const loader = new GLTFLoader();
+const candyProto = {};   // key → THREE.Group（0..5 色糖 + 特殊糖）
+let loaded = 0;
+const totalAssets = Object.keys(ASSETS).length;
+await Promise.all(Object.entries(ASSETS).map(async ([key, id]) => {
+  const gltf = await loader.loadAsync(`../assets/export/${id}.glb`);
+  const g = gltf.scene;
+  // 归一化：把模型缩到 0.12m 内、坐在格子里
+  const box = new THREE.Box3().setFromObject(g);
+  const size = box.getSize(new THREE.Vector3());
+  const s = 0.12 / Math.max(size.x, size.y, size.z);
+  g.scale.setScalar(s);
+  box.setFromObject(g);
+  const center = box.getCenter(new THREE.Vector3());
+  g.position.set(-center.x, -box.min.y, -center.z);
+  const wrap = new THREE.Group();
+  wrap.add(g);
+  candyProto[key] = wrap;
+  loaded++;
+  document.getElementById('loadsub').textContent = `${loaded} / ${totalAssets}`;
+}));
+probeEvt('assets_loaded', { count: loaded });
+document.getElementById('loading').classList.add('hidden');
+document.getElementById('hud').classList.remove('hidden');
+document.getElementById('tip').classList.remove('hidden');
+
+/* 棋盘上的糖果 mesh：与引擎 board 保持映射 */
+const candyMesh = [];   // candyMesh[r][c] = THREE.Group | null
+for (let r = 0; r < GRID; r++) { candyMesh.push([]); for (let c = 0; c < GRID; c++) candyMesh[r].push(null); }
+
+function keyOf(cell) { return cell.special || String(cell.type); }
+function spawnCandy(r, c, animate = false) {
+  const cell = game.board[r][c];
+  if (!cell) return;
+  const proto = candyProto[keyOf(cell)];
+  if (!proto) return;
+  const m = proto.clone();
+  const p = cellPos(r, c);
+  m.position.set(p.x, 0.012, p.z);
+  m.rotation.y = Math.random() * Math.PI * 2;
+  if (animate) { m.scale.setScalar(0.01); }
+  boardRoot.add(m);
+  candyMesh[r][c] = m;
+}
+function removeMesh(r, c) {
+  if (candyMesh[r][c]) { boardRoot.remove(candyMesh[r][c]); candyMesh[r][c] = null; }
+}
+for (let r = 0; r < GRID; r++) for (let c = 0; c < GRID; c++) spawnCandy(r, c);
+
+/* ---------- 交互：点选两格交换 + 非法回弹 ---------- */
+const raycaster = new THREE.Raycaster();
+let selected = null;   // {r,c}
+const selRing = new THREE.Mesh(
+  new THREE.RingGeometry(0.055, 0.07, 32).rotateX(-Math.PI / 2),
+  new THREE.MeshBasicMaterial({ color: 0xffd866 })
+);
+selRing.visible = false;
+boardRoot.add(selRing);
+
+function pickCell(nx, ny, cameraOverride) {
+  raycaster.setFromCamera({ x: nx, y: ny }, cameraOverride || camera);
+  const hits = raycaster.intersectObject(boardBase, false);
+  if (!hits.length) return null;
+  const local = boardRoot.worldToLocal(hits[0].point.clone());
+  const c = Math.round(local.x / CELL + (GRID - 1) / 2);
+  const r = Math.round(local.z / CELL + (GRID - 1) / 2);
+  return (r >= 0 && r < GRID && c >= 0 && c < GRID) ? { r, c } : null;
+}
+
+let anims = [];   // 简单位移动画队列 {mesh, from, to, t0, dur, onDone}
+function moveMeshTo(m, r, c, dur = 180) {
+  const p = cellPos(r, c);
+  anims.push({ m, from: m.position.clone(), to: new THREE.Vector3(p.x, 0.012, p.z), t0: performance.now(), dur });
+}
+
+function doVisualSync(removedCells) {
+  // 移除 → 补位。简单做法：整盘按引擎重摆（原型阶段先保正确性，动画后续细化）
+  for (const [r, c] of removedCells) removeMesh(r, c);
+  for (let r = 0; r < GRID; r++) for (let c = 0; c < GRID; c++) {
+    const cell = game.board[r][c];
+    const m = candyMesh[r][c];
+    if (cell && !m) spawnCandy(r, c, true);
+    else if (cell && m) {
+      const p = cellPos(r, c);
+      if (Math.abs(m.position.x - p.x) > 0.01 || Math.abs(m.position.z - p.z) > 0.01) moveMeshTo(m, r, c);
+    } else if (!cell && m) removeMesh(r, c);
+  }
+}
+
+async function trySwap(a, b) {
+  selRing.visible = false;
+  const m1 = candyMesh[a.r][a.c], m2 = candyMesh[b.r][b.c];
+  // 视觉先交换
+  if (m1 && m2) { moveMeshTo(m1, b.r, b.c, 150); moveMeshTo(m2, a.r, a.c, 150); }
+  await new Promise(res => setTimeout(res, 170));
+  const res = game.swap(a.r, a.c, b.r, b.c);
+  if (!res.valid) {
+    // 回弹
+    if (m1 && m2) { moveMeshTo(m1, a.r, a.c, 150); moveMeshTo(m2, b.r, b.c, 150); }
+    toast('无效交换');
+    probeEvt('invalid_swap', { a, b });
+    return;
+  }
+  // 消费引擎事件
+  const waves = game.events.filter(e => e.kind === 'wave');
+  const last = waves[waves.length - 1];
+  doVisualSync(last ? last.remove : []);
+  if (waves.length >= 2) toast(`Combo ×${waves.length}！`);
+  updateHud();
+}
+
+function onTap(nx, ny) {
+  if (xrState.mode === 'ar' && !xrState.placed) return;   // 未放置先放置
+  const cell = pickCell(nx, ny);
+  if (!cell) return;
+  if (!selected) {
+    selected = cell;
+    const p = cellPos(cell.r, cell.c);
+    selRing.position.set(p.x, 0.02, p.z);
+    selRing.visible = true;
+    return;
+  }
+  if (selected.r === cell.r && selected.c === cell.c) { selected = null; selRing.visible = false; return; }
+  const a = selected; selected = null;
+  trySwap(a, cell);
+}
+
+addEventListener('pointerdown', (e) => {
+  if (renderer.xr.isPresenting) return;
+  onTap((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+});
+
+/* XR select：手柄射线 */
+renderer.xr.addEventListener('sessionstart', () => {
+  const session = renderer.xr.getSession();
+  for (const input of session.inputSources || []) { /* 空间点击统一走 select */ }
+  session.addEventListener('select', (ev) => {
+    if (xrState.mode === 'ar' && !xrState.placed) {
+      // select 放置棋盘
+      placeAtReticle();
+      return;
+    }
+    const ctrl = ev.target && ev.target.inputSource;
+    if (ctrl && ctrl.targetRaySpace) {
+      const pose = ev.frame.getPose(ctrl.targetRaySpace, renderer.xr.getReferenceSpace());
+      if (!pose) return;
+      const m = new THREE.Matrix4().fromArray(pose.transform.matrix);
+      const dir = new THREE.Vector3(0, 0, -1).applyMatrix4(new THREE.Matrix4().extractRotation(m));
+      const origin = new THREE.Vector3().setFromMatrixPosition(m);
+      const inv = new THREE.Matrix4().copy(boardRoot.matrixWorld).invert();
+      const lo = origin.clone().applyMatrix4(inv);
+      const ld = dir.clone().transformDirection(inv);
+      const t = ld.y !== 0 ? -lo.y / ld.y : -1;
+      if (t < 0) return;
+      const hit = lo.add(ld.multiplyScalar(t));
+      const c = Math.round(hit.x / CELL + (GRID - 1) / 2);
+      const r = Math.round(hit.z / CELL + (GRID - 1) / 2);
+      if (r >= 0 && r < GRID && c >= 0 && c < GRID) tapCell({ r, c });
+    }
+  });
+});
+function tapCell(cell) {
+  if (!selected) {
+    selected = cell;
+    const p = cellPos(cell.r, cell.c);
+    selRing.position.set(p.x, 0.02, p.z);
+    selRing.visible = true;
+    return;
+  }
+  if (selected.r === cell.r && selected.c === cell.c) { selected = null; selRing.visible = false; return; }
+  const a = selected; selected = null;
+  trySwap(a, cell);
+}
+
+function placeAtReticle() {
+  if (!reticle.visible) return;
+  boardRoot.position.setFromMatrixPosition(reticle.matrix);
+  boardRoot.visible = true;
+  xrState.placed = true;
+  probeEvt('board_placed', {});
+  toast('已放置：点糖果交换');
+}
+
+/* ---------- HUD / toast ---------- */
+function updateHud() {
+  document.getElementById('score').textContent = game.score;
+  document.getElementById('target').textContent = game.targetScore;
+  document.getElementById('moves').textContent = game.moves;
+  const waves = game.events.filter(e => e.kind === 'wave');
+  document.getElementById('combo').textContent = waves.length ? '×' + waves[waves.length - 1].combo : '–';
+}
+updateHud();
+let toastTimer = null;
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.style.opacity = '1';
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.style.opacity = '0'; }, 1400);
+}
+
+/* ---------- 主循环 ---------- */
+const clock = new THREE.Clock();
+renderer.setAnimationLoop((t, frame) => {
+  const dt = clock.getDelta();
+  // 位移动画
+  const now = performance.now();
+  anims = anims.filter(a => {
+    const k = Math.min(1, (now - a.t0) / a.dur);
+    a.m.position.lerpVectors(a.from, a.to, k);
+    return k < 1;
+  });
+  // 出场放大
+  boardRoot.traverse(o => { if (o.scale.x < 1 && o.parent === boardRoot) o.scale.setScalar(Math.min(1, o.scale.x + dt * 4)); });
+
+  if (frame && xrState.mode === 'ar' && !xrState.placed) {
+    const refSpace = renderer.xr.getReferenceSpace();
+    const hits = frame.getHitTestResults(xrState.hitTestSource);
+    if (hits.length) {
+      const pose = hits[0].getPose(refSpace);
+      if (pose) {
+        reticle.visible = true;
+        reticle.matrix.fromArray(pose.transform.matrix);
+      }
+    } else reticle.visible = false;
+  }
+  // VR 模式：棋盘摆在面前
+  if (xrState.mode === 'vr' && !xrState.placed) {
+    boardRoot.visible = true;
+    boardRoot.position.set(0, 0.85, -1.0);
+    xrState.placed = true;
+  }
+  renderer.render(scene, camera);
+});
+probeEvt('boot_ok', { grid: GRID, cell: CELL });
+</script>
+</body>
+</html>

@@ -1,0 +1,130 @@
+{
+  "game": "candy",
+  "title": "糖果消消乐 MR 版 — 6 基础糖（每色独立造型）+ 5 特殊糖（剪影区分）",
+  "modelVersion": "v3.1-20260211",
+  "outDir": "assets/models/candy",
+  "notes": "配方沿用星核 A/B 胜出的 route B（先出参考图再图生 3D）与 prompt 公式。验收门：色相相关 / 顶点数非对称门 / 槽位齐全 / 减面预算 900 面内（candyFaceBudget）。",
+  "items": [
+    {
+      "id": "candy-red",
+      "route": "B",
+      "candidates": 2,
+      "faceLimit": 20000,
+      "gameFaceLimit": 900,
+      "silhouetteClass": "gummy bear（小熊软糖，双耳+四肢，不是球）",
+      "negativePrompt": "shards, debris, jagged, exploded fragments, wrapper, stick, ball, text, low quality, blurry",
+      "prompt": "Silhouette class: a glossy red gummy bear candy (#E53E3E), classic bear shape with two round ears, stubby arms and legs, translucent jelly material with soft inner glow. Perfectly symmetrical single-body candy, sharp clean silhouette, no wrapper, no stick, no base. Centered, orthographic front view, plain dark background. Style: polished casual mobile game 3D icon, soft studio lighting.",
+      "imagePrompt": "Silhouette class: a glossy translucent red gummy bear candy with two round ears, stubby arms and legs, soft inner glow. Perfectly symmetrical, single solid candy, sharp clean silhouette against a plain dark background, orthographic front view, high contrast, mobile game asset concept art, no wrapper, no stick, no debris"
+    },
+    {
+      "id": "candy-blue",
+      "route": "B",
+      "candidates": 2,
+      "faceLimit": 20000,
+      "gameFaceLimit": 900,
+      "silhouetteClass": "jelly drop（水滴软糖，圆头尖底，不是球）",
+      "negativePrompt": "shards, debris, jagged, exploded fragments, wrapper, stick, perfect sphere, text, low quality, blurry",
+      "prompt": "Silhouette class: a glossy blue jelly drop candy (#4299E1), teardrop shape with a rounded top and a slightly tapered bottom, translucent jelly material with soft inner glow. Perfectly symmetrical single-body candy, sharp clean silhouette, no wrapper, no stick, no base. Centered, orthographic front view, plain dark background. Style: polished casual mobile game 3D icon, soft studio lighting.",
+      "imagePrompt": "Silhouette class: a glossy translucent blue teardrop jelly candy, rounded top tapering to a soft point at the bottom, soft inner glow. Perfectly symmetrical single candy, sharp clean silhouette against a plain dark background, orthographic front view, high contrast, mobile game asset concept art, no wrapper, no debris"
+    },
+    {
+      "id": "candy-green",
+      "route": "B",
+      "candidates": 2,
+      "faceLimit": 20000,
+      "gameFaceLimit": 900,
+      "silhouetteClass": "lime wedge（青柠角，扇形切片带皮，不是球）",
+      "negativePrompt": "shards, debris, jagged, exploded fragments, whole fruit, round lemon, text, low quality, blurry",
+      "prompt": "Silhouette class: a glossy green lime wedge candy (#48BB78), a single quarter-slice with a rounded rind edge on the outside, segmented pulp face on top like a citrus wedge, stylized candy material with soft glow. Perfectly symmetrical single-body candy, sharp clean silhouette, no whole fruit, no leaves, no base. Centered, orthographic front view, plain dark background. Style: polished casual mobile game 3D icon, soft studio lighting.",
+      "imagePrompt": "Silhouette class: a stylized glossy green lime wedge candy, quarter-circle slice with rounded rind on the outer edge and segmented citrus pulp on the flat face, soft glow. Perfectly symmetrical single candy, sharp clean silhouette against a plain dark background, orthographic front view, high contrast, mobile game asset concept art, no whole fruit, no leaves, no debris"
+    },
+    {
+      "id": "candy-yellow",
+      "route": "B",
+      "candidates": 2,
+      "faceLimit": 20000,
+      "gameFaceLimit": 900,
+      "silhouetteClass": "star lollipop（五角星棒糖头，无棍，不是球）",
+      "negativePrompt": "shards, debris, jagged, exploded fragments, stick, handle, wrapper, text, low quality, blurry",
+      "prompt": "Silhouette class: a glossy yellow star lollipop candy head (#F6E05E), a fat five-pointed star with rounded points, translucent hard candy with soft inner glow, spiral swirl pattern on the face. Perfectly symmetrical single-body candy WITHOUT any stick or handle, sharp clean silhouette. Centered, orthographic front view, plain dark background. Style: polished casual mobile game 3D icon, soft studio lighting.",
+      "imagePrompt": "Silhouette class: a fat glossy yellow five-pointed star candy head with rounded points and a subtle swirl pattern, soft inner glow, NO stick, NO handle. Perfectly symmetrical single candy, sharp clean silhouette against a plain dark background, orthographic front view, high contrast, mobile game asset concept art, no debris"
+    },
+    {
+      "id": "candy-purple",
+      "route": "B",
+      "candidates": 2,
+      "faceLimit": 20000,
+      "gameFaceLimit": 900,
+      "silhouetteClass": "grape jelly（葡萄果冻球串，3 颗聚簇，不是单球）",
+      "negativePrompt": "shards, debris, jagged, exploded fragments, whole bunch with leaves, vine, text, low quality, blurry",
+      "prompt": "Silhouette class: a glossy purple grape jelly candy (#B794F4), three plump grape spheres clustered together in a tight triangular bunch, translucent jelly material with soft inner glow. Compact symmetrical single-body candy, sharp clean silhouette, no vine, no leaves, no stem. Centered, orthographic front view, plain dark background. Style: polished casual mobile game 3D icon, soft studio lighting.",
+      "imagePrompt": "Silhouette class: three plump glossy purple grape jelly candies clustered in a tight triangular bunch, translucent jelly with soft inner glow, no vine, no leaves, no stem. Perfectly symmetrical compact single candy, sharp clean silhouette against a plain dark background, orthographic front view, high contrast, mobile game asset concept art, no debris"
+    },
+    {
+      "id": "candy-orange",
+      "route": "B",
+      "candidates": 2,
+      "faceLimit": 20000,
+      "gameFaceLimit": 900,
+      "silhouetteClass": "orange slice（香橙切片糖，半圆带瓣纹，不是球）",
+      "negativePrompt": "shards, debris, jagged, exploded fragments, whole orange, leaves, text, low quality, blurry",
+      "prompt": "Silhouette class: a glossy orange slice candy (#F6AD55), a stylized half-round citrus slice standing upright with a thin rind arc on the flat edge and radial segments on the round face, candy material with soft glow. Perfectly symmetrical single-body candy, sharp clean silhouette, no whole fruit, no leaves. Centered, orthographic front view, plain dark background. Style: polished casual mobile game 3D icon, soft studio lighting.",
+      "imagePrompt": "Silhouette class: a stylized glossy orange half-slice candy standing upright, thin rind arc on the flat bottom edge with radial segments fanning the round face, soft glow. Perfectly symmetrical single candy, sharp clean silhouette against a plain dark background, orthographic front view, high contrast, mobile game asset concept art, no whole fruit, no leaves, no debris"
+    },
+    {
+      "id": "candy-special-striped-h",
+      "route": "B",
+      "candidates": 2,
+      "faceLimit": 20000,
+      "gameFaceLimit": 900,
+      "silhouetteClass": "horizontal striped capsule（横躺胶囊糖，身上缠横向条纹带）",
+      "negativePrompt": "shards, debris, jagged, exploded fragments, vertical stripes only, text, low quality, blurry",
+      "prompt": "Silhouette class: a horizontal striped candy capsule, a rounded pill-shaped candy lying on its side with bold stripes wrapping horizontally around its body, glossy candy material with soft emissive glow. Perfectly symmetrical single-body candy, sharp clean silhouette, no base. Centered, orthographic front view, plain dark background. Style: polished casual mobile game 3D icon, soft studio lighting.",
+      "imagePrompt": "Silhouette class: a rounded pill-shaped candy lying on its side with bold stripes wrapping horizontally around the body, glossy with soft emissive glow. Perfectly symmetrical single candy, sharp clean silhouette against a plain dark background, orthographic front view, high contrast, mobile game asset concept art, no debris"
+    },
+    {
+      "id": "candy-special-striped-v",
+      "route": "B",
+      "candidates": 2,
+      "faceLimit": 20000,
+      "gameFaceLimit": 900,
+      "silhouetteClass": "vertical striped column（立式糖柱，身上缠纵向条纹带）",
+      "negativePrompt": "shards, debris, jagged, exploded fragments, horizontal stripes only, text, low quality, blurry",
+      "prompt": "Silhouette class: a vertical striped candy column, a tall rounded cylinder standing upright with bold stripes wrapping vertically around its body, glossy candy material with soft emissive glow. Perfectly symmetrical single-body candy, sharp clean silhouette, no base. Centered, orthographic front view, plain dark background. Style: polished casual mobile game 3D icon, soft studio lighting.",
+      "imagePrompt": "Silhouette class: a tall rounded candy cylinder standing upright with bold vertical stripes wrapping around the body, glossy with soft emissive glow. Perfectly symmetrical single candy, sharp clean silhouette against a plain dark background, orthographic front view, high contrast, mobile game asset concept art, no debris"
+    },
+    {
+      "id": "candy-special-wrapped",
+      "route": "B",
+      "candidates": 2,
+      "faceLimit": 20000,
+      "gameFaceLimit": 900,
+      "silhouetteClass": "twist-wrapped candy（两端拧结的扭角包装糖）",
+      "negativePrompt": "shards, debris, jagged, exploded fragments, unwrapped plain ball, text, low quality, blurry",
+      "prompt": "Silhouette class: a classic twist-wrapped candy, a plump rounded center body with two symmetrical twisted wrapper ends pinched and flared at both sides, glossy candy material with soft emissive glow. Perfectly symmetrical single-body candy, sharp clean silhouette, no base. Centered, orthographic front view, plain dark background. Style: polished casual mobile game 3D icon, soft studio lighting.",
+      "imagePrompt": "Silhouette class: a plump candy center with two symmetrical twisted wrapper ends pinched and flared at both sides, glossy with soft emissive glow. Perfectly symmetrical single candy, sharp clean silhouette against a plain dark background, orthographic front view, high contrast, mobile game asset concept art, no debris"
+    },
+    {
+      "id": "candy-special-cross",
+      "route": "B",
+      "candidates": 2,
+      "faceLimit": 20000,
+      "gameFaceLimit": 900,
+      "silhouetteClass": "cross lattice candy（十字网格编织糖，表面十字网格纹）",
+      "negativePrompt": "shards, debris, jagged, exploded fragments, plain smooth ball, text, low quality, blurry",
+      "prompt": "Silhouette class: a cross lattice candy, a rounded candy body wrapped in a bold cross-hatch woven lattice pattern covering the whole surface, like a woven ribbon ball, glossy candy material with soft emissive glow. Perfectly symmetrical single-body candy, sharp clean silhouette, no base. Centered, orthographic front view, plain dark background. Style: polished casual mobile game 3D icon, soft studio lighting.",
+      "imagePrompt": "Silhouette class: a rounded candy body fully wrapped in a bold cross-hatch woven lattice ribbon pattern, glossy with soft emissive glow. Perfectly symmetrical single candy, sharp clean silhouette against a plain dark background, orthographic front view, high contrast, mobile game asset concept art, no debris"
+    },
+    {
+      "id": "candy-special-color-bomb",
+      "route": "B",
+      "candidates": 2,
+      "faceLimit": 20000,
+      "gameFaceLimit": 900,
+      "silhouetteClass": "rainbow sprinkle bomb（撒满彩虹糖粒的球体）",
+      "negativePrompt": "shards, debris, jagged, exploded fragments, fuse, bomb wick, text, low quality, blurry",
+      "prompt": "Silhouette class: a rainbow sprinkle bomb candy, a glossy dark chocolate-like sphere densely covered in colorful rainbow candy sprinkles all over its surface, soft emissive glow between the sprinkles. Perfectly symmetrical single-body candy, sharp clean silhouette, no fuse, no wick, no base. Centered, orthographic front view, plain dark background. Style: polished casual mobile game 3D icon, soft studio lighting.",
+      "imagePrompt": "Silhouette class: a glossy dark sphere densely covered in colorful rainbow candy sprinkles across the whole surface, soft glow between sprinkles, NO fuse, NO wick. Perfectly symmetrical single candy, sharp clean silhouette against a plain dark background, orthographic front view, high contrast, mobile game asset concept art, no debris"
+    }
+  ]
+}

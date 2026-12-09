@@ -1,0 +1,287 @@
+{
+  "game": "candy",
+  "items": {
+    "candy-red": {
+      "candidates": [
+        {
+          "task_id": "69547b9d-87b1-4fbf-b296-fc343e6df594",
+          "glb": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/candy/candy-red/cand-1.glb",
+          "png": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/candy/candy-red/cand-1.png",
+          "credits": 35,
+          "route": "B"
+        },
+        {
+          "task_id": "acfd1a96-3853-48b3-88e9-299eda8d0714",
+          "glb": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/candy/candy-red/cand-2.glb",
+          "png": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/candy/candy-red/cand-2.png",
+          "credits": 35,
+          "route": "B"
+        }
+      ],
+      "chosen": 0,
+      "decimateTask": "609018a3-fda1-43ed-93a2-38e2d09f5f31",
+      "decimateFrom": "69547b9d-87b1-4fbf-b296-fc343e6df594",
+      "final": {
+        "task_id": "19295fff-a0c7-4508-bb8a-bc9461cae343",
+        "path": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/candy/candy-red/final.glb",
+        "from": "69547b9d-87b1-4fbf-b296-fc343e6df594"
+      }
+    },
+    "candy-special-striped-h": {
+      "candidates": [
+        {
+          "task_id": "93ce4fc1-acdb-427b-ac7a-02acf471b5c2",
+          "glb": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/candy/candy-special-striped-h/cand-1.glb",
+          "png": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/candy/candy-special-striped-h/cand-1.png",
+          "credits": 35,
+          "route": "B"
+        },
+        {
+          "task_id": "ca866fad-03b0-43d4-bbcb-5cfa72a068ff",
+          "glb": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/candy/candy-special-striped-h/cand-2.glb",
+          "png": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/candy/candy-special-striped-h/cand-2.png",
+          "credits": 35,
+          "route": "B"
+        }
+      ],
+      "chosen": 0,
+      "decimateTask": "5fb8de4d-05cf-43a5-9106-b6c991c61104",
+      "decimateFrom": "93ce4fc1-acdb-427b-ac7a-02acf471b5c2",
+      "final": {
+        "task_id": "5fb8de4d-05cf-43a5-9106-b6c991c61104",
+        "path": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/candy/candy-special-striped-h/final.glb",
+        "from": "93ce4fc1-acdb-427b-ac7a-02acf471b5c2"
+      }
+    },
+    "candy-blue": {
+      "candidates": [
+        {
+          "task_id": "bc98886a-9b85-4e1a-ba6f-30ab141bf957",
+          "glb": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/candy/candy-blue/cand-1.glb",
+          "png": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/candy/candy-blue/cand-1.png",
+          "credits": 35,
+          "route": "B"
+        },
+        {
+          "task_id": "c27687df-9b92-465e-a931-f35784cb8f6a",
+          "glb": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/candy/candy-blue/cand-2.glb",
+          "png": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/candy/candy-blue/cand-2.png",
+          "credits": 35,
+          "route": "B"
+        }
+      ],
+      "chosen": 1,
+      "decimateTask": "95933187-1ca9-4bb8-96af-6c06f784dab8",
+      "decimateFrom": "c27687df-9b92-465e-a931-f35784cb8f6a",
+      "final": {
+        "task_id": "a5c2efdc-95a6-4348-836d-96ef06b426e7",
+        "path": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/candy/candy-blue/final.glb",
+        "from": "c27687df-9b92-465e-a931-f35784cb8f6a"
+      }
+    },
+    "candy-green": {
+      "candidates": [
+        {
+          "task_id": "a7e41c9d-f798-496a-a269-836bc9229ae6",
+          "glb": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/candy/candy-green/cand-1.glb",
+          "png": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/candy/candy-green/cand-1.png",
+          "credits": 35,
+          "route": "B"
+        },
+        {
+          "task_id": "68e6b708-5b0a-4450-b849-e5fc4ad44ed6",
+          "glb": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/candy/candy-green/cand-2.glb",
+          "png": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/candy/candy-green/cand-2.png",
+          "credits": 35,
+          "route": "B"
+        }
+      ],
+      "chosen": 1,
+      "decimateTask": "7d149073-4dcc-45b5-b25a-d3ae43bf2b9f",
+      "decimateFrom": "68e6b708-5b0a-4450-b849-e5fc4ad44ed6",
+      "final": {
+        "task_id": "9128027e-f91a-4234-8b38-dd92acc8b87c",
+        "path": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/candy/candy-green/final.glb",
+        "from": "68e6b708-5b0a-4450-b849-e5fc4ad44ed6"
+      }
+    },
+    "candy-yellow": {
+      "candidates": [
+        {
+          "task_id": "a1900e9f-e07a-456c-80c3-14179d077b8f",
+          "glb": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/candy/candy-yellow/cand-1.glb",
+          "png": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/candy/candy-yellow/cand-1.png",
+          "credits": 35,
+          "route": "B"
+        },
+        {
+          "task_id": "e8897d29-fb49-480b-bb7f-7202bf0998c5",
+          "glb": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/candy/candy-yellow/cand-2.glb",
+          "png": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/candy/candy-yellow/cand-2.png",
+          "credits": 35,
+          "route": "B"
+        }
+      ],
+      "chosen": 0,
+      "decimateTask": "3f04de2c-ff91-4b00-b210-0944d8c0edd1",
+      "decimateFrom": "a1900e9f-e07a-456c-80c3-14179d077b8f",
+      "final": {
+        "task_id": "3f04de2c-ff91-4b00-b210-0944d8c0edd1",
+        "path": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/candy/candy-yellow/final.glb",
+        "from": "a1900e9f-e07a-456c-80c3-14179d077b8f"
+      }
+    },
+    "candy-purple": {
+      "candidates": [
+        {
+          "task_id": "bf8ca92a-fca3-44d5-93a7-f653562684ff",
+          "glb": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/candy/candy-purple/cand-1.glb",
+          "png": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/candy/candy-purple/cand-1.png",
+          "credits": 35,
+          "route": "B"
+        },
+        {
+          "task_id": "fc2ca7cd-d9f7-4411-8a9f-2a10577a585b",
+          "glb": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/candy/candy-purple/cand-2.glb",
+          "png": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/candy/candy-purple/cand-2.png",
+          "credits": 35,
+          "route": "B"
+        }
+      ],
+      "chosen": 1,
+      "decimateTask": "e6c94b84-ca5d-474b-981d-c2316a62108c",
+      "decimateFrom": "fc2ca7cd-d9f7-4411-8a9f-2a10577a585b",
+      "final": {
+        "task_id": "0031dde8-0439-4746-83f0-d3638a5d4134",
+        "path": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/candy/candy-purple/final.glb",
+        "from": "fc2ca7cd-d9f7-4411-8a9f-2a10577a585b"
+      }
+    },
+    "candy-orange": {
+      "candidates": [
+        {
+          "task_id": "066229c0-28fa-4fa0-ac44-3b2fadd3ffbb",
+          "glb": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/candy/candy-orange/cand-1.glb",
+          "png": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/candy/candy-orange/cand-1.png",
+          "credits": 35,
+          "route": "B"
+        },
+        {
+          "task_id": "58259249-dcf2-46a1-a551-8f77e00547a4",
+          "glb": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/candy/candy-orange/cand-2.glb",
+          "png": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/candy/candy-orange/cand-2.png",
+          "credits": 35,
+          "route": "B"
+        }
+      ],
+      "chosen": 0,
+      "decimateTask": "fefe0bef-bb54-4a36-8c57-16f46d1520d7",
+      "decimateFrom": "066229c0-28fa-4fa0-ac44-3b2fadd3ffbb",
+      "final": {
+        "task_id": "fefe0bef-bb54-4a36-8c57-16f46d1520d7",
+        "path": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/candy/candy-orange/final.glb",
+        "from": "066229c0-28fa-4fa0-ac44-3b2fadd3ffbb"
+      }
+    },
+    "candy-special-striped-v": {
+      "candidates": [
+        {
+          "task_id": "21579586-e38e-43e5-bb3b-e7b795b5904f",
+          "glb": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/candy/candy-special-striped-v/cand-1.glb",
+          "png": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/candy/candy-special-striped-v/cand-1.png",
+          "credits": 35,
+          "route": "B"
+        },
+        {
+          "task_id": "7744916a-a972-4737-b55e-98664059e9a9",
+          "glb": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/candy/candy-special-striped-v/cand-2.glb",
+          "png": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/candy/candy-special-striped-v/cand-2.png",
+          "credits": 35,
+          "route": "B"
+        }
+      ],
+      "chosen": 0,
+      "decimateTask": "bdec0433-d314-4171-956e-f3a6b883bbbc",
+      "decimateFrom": "21579586-e38e-43e5-bb3b-e7b795b5904f",
+      "final": {
+        "task_id": "4f2f2d18-d716-4819-9374-43ad0eae1ca8",
+        "path": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/candy/candy-special-striped-v/final.glb",
+        "from": "21579586-e38e-43e5-bb3b-e7b795b5904f"
+      }
+    },
+    "candy-special-wrapped": {
+      "candidates": [
+        {
+          "task_id": "13c372e8-e6dd-451a-aff5-fd6022f49a16",
+          "glb": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/candy/candy-special-wrapped/cand-1.glb",
+          "png": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/candy/candy-special-wrapped/cand-1.png",
+          "credits": 35,
+          "route": "B"
+        },
+        {
+          "task_id": "41895bb6-97ca-4f9d-a189-78c2b17a4607",
+          "glb": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/candy/candy-special-wrapped/cand-2.glb",
+          "png": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/candy/candy-special-wrapped/cand-2.png",
+          "credits": 35,
+          "route": "B"
+        }
+      ],
+      "chosen": 0,
+      "decimateTask": "8a19ee15-145f-4002-9060-7d1dac2d2f79",
+      "decimateFrom": "13c372e8-e6dd-451a-aff5-fd6022f49a16",
+      "final": {
+        "task_id": "8a19ee15-145f-4002-9060-7d1dac2d2f79",
+        "path": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/candy/candy-special-wrapped/final.glb",
+        "from": "13c372e8-e6dd-451a-aff5-fd6022f49a16"
+      }
+    },
+    "candy-special-cross": {
+      "candidates": [
+        {
+          "task_id": "2d980029-f2e8-47fe-81d2-b66f155f4aa3",
+          "glb": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/candy/candy-special-cross/cand-1.glb",
+          "png": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/candy/candy-special-cross/cand-1.png",
+          "credits": 35,
+          "route": "B"
+        },
+        {
+          "task_id": "4e6f5eac-c53f-455b-a548-af0de10ccc2e",
+          "glb": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/candy/candy-special-cross/cand-2.glb",
+          "png": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/candy/candy-special-cross/cand-2.png",
+          "credits": 35,
+          "route": "B"
+        }
+      ],
+      "chosen": 1,
+      "decimateTask": "6ffd8ff7-2ed3-4add-9c23-d3a53f13da95",
+      "decimateFrom": "4e6f5eac-c53f-455b-a548-af0de10ccc2e",
+      "final": {
+        "task_id": "44120a1a-b52f-4c07-be1a-4c7e48445f5c",
+        "path": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/candy/candy-special-cross/final.glb",
+        "from": "4e6f5eac-c53f-455b-a548-af0de10ccc2e"
+      }
+    },
+    "candy-special-color-bomb": {
+      "candidates": [
+        {
+          "task_id": "3505b21d-b750-48e4-963a-01f633c3bd8a",
+          "glb": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/candy/candy-special-color-bomb/cand-1.glb",
+          "png": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/candy/candy-special-color-bomb/cand-1.png",
+          "credits": 35,
+          "route": "B"
+        },
+        {
+          "task_id": "7e415ec3-4b13-40d9-b647-f1028c507fe9",
+          "glb": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/candy/candy-special-color-bomb/cand-2.glb",
+          "png": "/Users/a1-6/AI Shared/repo/gamejam-2027/assets/models/candy/candy-special-color-bomb/cand-2.png",
+          "credits": 35,
+          "route": "B"
+        }
+      ],
+      "chosen": 0,
+      "decimateTask": "f617ef91-5f29-4a59-b96f-daf6112b1ca5",
+      "decimateFrom": "3505b21d-b750-48e4-963a-01f633c3bd8a"
+    }
+  },
+  "spent": 1400
+}

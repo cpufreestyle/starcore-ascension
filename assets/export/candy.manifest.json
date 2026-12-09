@@ -1,0 +1,126 @@
+{
+  "$comment": "糖果 MR 资产包：11 个 GLB（6 基础糖 + 5 特殊糖），引擎无关。真源 assets/models/candy/*/final.glb，本目录是导出副本。数值真源 design/candy.shared.json。",
+  "source": "design/candy.shared.json",
+  "generator": "Tripo API v3（route B：text_to_image → image_to_model → decimate+smart_uv）",
+  "totalTris": 9069,
+  "totalSizeKB": 13293,
+  "worstCaseBoardTris": 57344,
+  "assets": [
+    {
+      "id": "candy-red",
+      "color": "#E53E3E",
+      "file": "assets/export/candy-red.glb",
+      "name": "candy-red.glb",
+      "silhouette": "小熊软糖（双耳四肢，无包装纸）",
+      "tris": 888,
+      "verts": 628,
+      "sizeKB": 867,
+      "md5": "d4a01f9dec9b7d2087c648ffb5ac6085"
+    },
+    {
+      "id": "candy-blue",
+      "color": "#4299E1",
+      "file": "assets/export/candy-blue.glb",
+      "name": "candy-blue.glb",
+      "silhouette": "水滴软糖（圆头尖底）",
+      "tris": 800,
+      "verts": 440,
+      "sizeKB": 610,
+      "md5": "5c3acfdc8f72793ec749ee9fe77bcf46"
+    },
+    {
+      "id": "candy-green",
+      "color": "#48BB78",
+      "file": "assets/export/candy-green.glb",
+      "name": "candy-green.glb",
+      "silhouette": "青柠角糖（扇形切片带皮）",
+      "tris": 852,
+      "verts": 536,
+      "sizeKB": 1380,
+      "md5": "0b9475202283689c529d02ed4ef10cd0"
+    },
+    {
+      "id": "candy-yellow",
+      "color": "#F6E05E",
+      "file": "assets/export/candy-yellow.glb",
+      "name": "candy-yellow.glb",
+      "silhouette": "五角星棒糖头（无棍）",
+      "tris": 840,
+      "verts": 472,
+      "sizeKB": 645,
+      "md5": "7a8d86855035962c864485f2334776bb"
+    },
+    {
+      "id": "candy-purple",
+      "color": "#B794F4",
+      "file": "assets/export/candy-purple.glb",
+      "name": "candy-purple.glb",
+      "silhouette": "葡萄果冻球串（3 颗聚簇）",
+      "tris": 834,
+      "verts": 514,
+      "sizeKB": 737,
+      "md5": "7a6a3804689603d51fc8f4be79294edc"
+    },
+    {
+      "id": "candy-orange",
+      "color": "#F6AD55",
+      "file": "assets/export/candy-orange.glb",
+      "name": "candy-orange.glb",
+      "silhouette": "香橙半圆切片糖",
+      "tris": 880,
+      "verts": 750,
+      "sizeKB": 1550,
+      "md5": "e154dea99d957da9f5f80184e19c7816"
+    },
+    {
+      "id": "candy-special-striped-h",
+      "file": "assets/export/candy-special-striped-h.glb",
+      "name": "candy-special-striped-h.glb",
+      "silhouette": "横躺胶囊糖缠横向条纹（清整行）",
+      "tris": 860,
+      "verts": 696,
+      "sizeKB": 1223,
+      "md5": "c9878019beb8b06f1e632067db75acda"
+    },
+    {
+      "id": "candy-special-striped-v",
+      "file": "assets/export/candy-special-striped-v.glb",
+      "name": "candy-special-striped-v.glb",
+      "silhouette": "立式圆柱糖缠纵向条纹（清整列）",
+      "tris": 852,
+      "verts": 476,
+      "sizeKB": 933,
+      "md5": "961712f6d6fde8a36c938f56f5889240"
+    },
+    {
+      "id": "candy-special-wrapped",
+      "file": "assets/export/candy-special-wrapped.glb",
+      "name": "candy-special-wrapped.glb",
+      "silhouette": "两端拧结扭角包装糖（3×3）",
+      "tris": 814,
+      "verts": 659,
+      "sizeKB": 1475,
+      "md5": "f695c237711e2d87e1714de67d6e6b7c"
+    },
+    {
+      "id": "candy-special-cross",
+      "file": "assets/export/candy-special-cross.glb",
+      "name": "candy-special-cross.glb",
+      "silhouette": "十字网格编织糖（行列双清）",
+      "tris": 896,
+      "verts": 862,
+      "sizeKB": 2165,
+      "md5": "f43c62e7d8e97999c32b33326b6ac3a4"
+    },
+    {
+      "id": "candy-special-color-bomb",
+      "file": "assets/export/candy-special-color-bomb.glb",
+      "name": "candy-special-color-bomb.glb",
+      "silhouette": "彩虹糖粒炸弹球（全屏同色）",
+      "tris": 553,
+      "verts": 346,
+      "sizeKB": 1709,
+      "md5": "3ee52f295a91b57eaa4b271ce3008063"
+    }
+  ]
+}
