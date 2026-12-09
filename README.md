@@ -7,7 +7,7 @@
 　　　TRIPOTHON S1.5 Game Jam: Chapter Zero（TeamSpark，提交期 2027-01-01 → 01-31）
 
 仓库：`https://github.com/cpufreestyle/starcore-ascension`
-在线可玩：<https://3yjvevrl.qwenwork.host/>（QW Pages，**V11**，含 Quest 3 性能档与纹理预热）
+在线可玩：<https://3yjvevrl.qwenwork.host/>（QW Pages，**V12**，8 级星核高清重贴 + Quest 3 性能档）
 　　　　　`https://cpufreestyle.github.io/starcore-ascension/webxr/`（GitHub Pages，国内网络常不通）
 
 ## 目录
@@ -20,11 +20,11 @@ spatial-app/         PICO Spatial SDK (Kotlin/Compose) 工程  ← PICO 参赛�
   └─ measurements/   源侧性能原始件（含 APK sha256）
 webxr/               Three.js / WebXR 原型（Tripo 参赛主体，浏览器即点即玩）
   └─ vendor/three/   three 0.170 及其 loaders/postprocessing 的本地副本（无 CDN 依赖）
-design/              starcore.shared.json —— 引擎无关的数值与规则真源
-assets/              Tripo 生成的 8 级星核 GLB（export/ 为稳定命名导出包）
+design/              starcore.shared.json —— 星核数值真源；candy.shared.json —— 糖果 MR 预研真源（带行号出处）
+assets/              Tripo 生成的 8 级星核 GLB（export/ 为稳定命名导出包，均为高清重贴版）
 scripts/tripo/       Tripo API 资产管线（熔断、断点续跑、积分台账）
 manifests/           资产生成配方（v1 失败版与 v2 定稿版都保留，作迭代证据）
-docs/                mr-interaction-spec.md（交互与规则规格）、quest3-deploy.md（Quest 部署与 MR 验收）
+docs/                mr-interaction-spec.md、quest3-deploy.md、candy-vr-plan.md（糖果 MR 预研，含 Jolly Match 3 MR 对标拆解）
 reference/           源侧视觉基线截图 6 张（加载/就绪/选中/合成特效/窄屏/结束）
 preview/             资产链式验收与 A/B 截图
 ```
@@ -34,10 +34,10 @@ preview/             资产链式验收与 A/B 截图
 | 态 | 空间 | WebXR 实现 | Kotlin 实现状态 |
 |---|---|---|---|
 | ① 窗口态 | Shared Space | 2D 面板 + 3D HUD 面板 | ⚠️ 仅单面板叠放，多窗口待做 |
-| ② 桌面锚定态 | MR 透视 | `hit-test` + `XRSpace.createAnchor` ✅ | ❌ **未实现**（用法已从官方样例核实，见 BUILD.md） |
+| ② 桌面锚定态 | MR 透视 | `hit-test` + `XRSpace.createAnchor` ✅ | ⚠️ **SDK 接线已完成**（`PlaneAnchoring.kt`：订阅/选面/线框/位姿复合），**真机未验** |
 | ③ 游玩态 | Full Space | `immersive-vr` 会话 ✅ | ⚠️ 舞台入口沿用模板 `DefaultStage`，未自行 `openStage` |
 
-WebXR 侧是**可跑的参照实现**；Kotlin 侧的 ②（平面锚定）是当前最大的功能缺口。
+WebXR 侧是**可跑的参照实现**；Kotlin 侧的 ② 已接线但运行时未验，③ 多窗口是剩余功能缺口。
 
 ## 快速开始
 
@@ -82,19 +82,22 @@ python3 .agents/skills/threejs-to-spatial/scripts/score_admission.py \
 
 | 项 | 状态 | 证据 |
 |---|---|---|
-| 8 级资产链 | ✅ 定稿，相邻 7 对经评审可区分 | `preview/chain-final.png`、`assets/models/starcore/tripo.lock.json` |
-| WebXR 玩法 | ✅ 规则与 2D 对齐，自动对局到 lv8 | `spatial-app/measurements/source-scene-cost.json` |
-| WebXR 画面 | ✅ 双层 Sprite 光晕 + 分级自发光 + 粒子/冲击波/星空/飘分 | 高光像素 4.17%→13.31%（截图取像素） |
+| 8 级资产链 | ✅ 定稿 + **全 8 级高清重贴**（detailed 纹理降采样回原显存预算，纹理细节 +56%，相邻 7 对可区分） | `preview/chain-hd.png`、`tripo.lock.json` hdTexture 记录 |
+| WebXR 玩法 | ✅ 规则与 2D 对齐，自动对局到 lv8（HD 资产后回归 40 次合成 / 0 报错） | `spatial-app/measurements/source-scene-cost.json` |
+| WebXR 画面 | ✅ 双层 Sprite 光晕 + 分级自发光 + 粒子/冲击波/星空/飘分 + **各向异性过滤**（20 张纹理 @设备上限 16） | 高光像素 4.17%→13.31% |
 | WebXR MR 放置 | ✅ hit-test + 锚点 + 放置后拖拽/旋转/升降/缩放 | `docs/quest3-deploy.md` |
 | Quest 3 WebXR 支持 | ✅ 设备自检回报 `vr:true, ar:true, gpu:Adreno 740` | 本机 http.server 访问日志 |
 | Spatial 迁移 Phase 1–3 | ✅ 全部通过官方校验器 | 见下「迁移工件」 |
 | admission 打分 | ✅ **97.89 / degraded_approved / admitted / 0 硬阻断** | `spatial-app/migration/admission-report.json` |
-| Kotlin 规则引擎 | ✅ **10 个单元测试全过** | `:app:testDebugUnitTest` |
+| Kotlin 规则引擎 | ✅ **32 个单元测试全过**（规则 10 + 锚点数学 11 + JSON 解析 11） | `:app:testDebugUnitTest` |
 | Kotlin 场景与面板 | ⚠️ 已实现并能编译打包，**从未运行过** | `app-debug.apk` 49.0 MB，sha256 见 measurements |
-| 平面锚定（Kotlin） | ❌ 未实现 | — |
+| Kotlin 数值真源 | ✅ 真正读取 `assets/design/starcore.shared.json`（GameConfigJson），不再手抄 | `GameConfigJsonTest` 11 用例 |
+| Kotlin 平面锚定 | ⚠️ SDK 接线完成（含微调缩放复合、线框尺寸补偿），真机未验 | `PlaneAnchoring.kt` + `AnchorPlacementTest` |
 | 多窗口（Kotlin） | ❌ 未实现，仅 `DefaultStage` 单舞台 | — |
 | XR 端 select 实测 | ❓ **无数据**：头显 `?probe=1` 尚未跑过 | 事件回报累计 0 次 |
 | TapTap 更新上线 | ⏸ 包体已传（ID 740236，`V-20261207` 待提审），**最后「提交审核」需本人点** | `arcade/dist/taptap/` |
+| Tripo 余额 | **22,795 积分**（熔断线 9,000 从未触碰；HD 重贴共耗 440） | `tripo.lock.json` 台账 |
+| 下一项目：糖果 MR | 🟡 预研完成（数值真源 + 资产配方 1,425 积分 + Jolly Match 3 MR 对标四铁律），**等 12/19 PICO 截止后开工** | `docs/candy-vr-plan.md`、`design/candy.shared.json` |
 
 ## 迁移工件（8 份，四个校验器全绿）
 
@@ -125,8 +128,7 @@ admission-report.json      ← score_admission ✓ 97.89
 ## 交接给下一步的待办
 
 1. **PICO 真机验收**（截止 12-19 前）：按 `spatial-app/DEVICE_TEST.md` 的 A1–A8 跑，回传 logcat + 录屏
-2. **Kotlin 平面锚定**：`PlaneTrackingManager.start()` + `subscribeAnchorUpdate` +
-   `MeshResource.loadFromPlaneAnchor`，用法已在 `BUILD.md` 核实；这是三态里唯一还没有的功能
+2. **Kotlin 平面锚定真机验证**：SDK 接线已完成（`PlaneAnchoring.kt`），等真机确认锚定、线框尺寸、微调缩放复合三项
 3. **Kotlin 多窗口**：评分硬要求，当前只有 `DefaultStage`
 4. **设备侧 optimization-report.json**：需要 `pico-cli perf` 原始件才能写，
    刻意未用浏览器数据冒充（该报告禁止混用不同设备的测量）
