@@ -195,24 +195,37 @@ document.getElementById('tip').classList.remove('hidden');
 const candyMesh = [];   // candyMesh[r][c] = THREE.Group | null
 for (let r = 0; r < GRID; r++) { candyMesh.push([]); for (let c = 0; c < GRID; c++) candyMesh[r].push(null); }
 
-function keyOf(cell) { return cell.special || String(cell.type); }
-function spawnCandy(r, c, animate = false) {
+let anims = [];   // 位移动画队列 {m, from, to, t0, dur}
+let scaleAnims = []; // 出现/消失缩放 {m, from, to, t0, dur, then}
+function spawnCandyAt(r, c, dropFrom = 0) {
   const cell = game.board[r][c];
   if (!cell) return;
   const proto = candyProto[keyOf(cell)];
   if (!proto) return;
   const m = proto.clone();
+  m.userData.key = keyOf(cell);
   const p = cellPos(r, c);
-  m.position.set(p.x, 0.012, p.z);
+  m.position.set(p.x, 0.012 - dropFrom * 0.05, p.z);
   m.rotation.y = Math.random() * Math.PI * 2;
-  if (animate) { m.scale.setScalar(0.01); }
+  m.scale.setScalar(dropFrom ? 0.6 : 0.01);
   boardRoot.add(m);
   candyMesh[r][c] = m;
+  scaleMeshTo(m, 1, dropFrom ? 140 : 220);
+  if (dropFrom) moveMeshTo(m, r, c, 160);
 }
-function removeMesh(r, c) {
-  if (candyMesh[r][c]) { boardRoot.remove(candyMesh[r][c]); candyMesh[r][c] = null; }
+
+function destroyMesh(r, c) {
+  const m = candyMesh[r][c];
+  if (!m) return;
+  candyMesh[r][c] = null;
+  anims = anims.filter(a => a.m !== m);
+  scaleMeshTo(m, 0.01, 130, () => boardRoot.remove(m));
 }
-for (let r = 0; r < GRID; r++) for (let c = 0; c < GRID; c++) spawnCandy(r, c);
+
+
+for (let r = 0; r < GRID; r++) for (let c = 0; c < GRID; c++) spawnCandyAt(r, c);
+
+function keyOf(cell) { return cell.special || String(cell.type); }
 
 /* ---------- 交互：点选两格交换 + 非法回弹 ---------- */
 const raycaster = new THREE.Raycaster();
@@ -234,52 +247,114 @@ function pickCell(nx, ny, cameraOverride) {
   return (r >= 0 && r < GRID && c >= 0 && c < GRID) ? { r, c } : null;
 }
 
-let anims = [];   // 简单位移动画队列 {mesh, from, to, t0, dur, onDone}
 function moveMeshTo(m, r, c, dur = 180) {
   const p = cellPos(r, c);
+  anims = anims.filter(a => a.m !== m);
   anims.push({ m, from: m.position.clone(), to: new THREE.Vector3(p.x, 0.012, p.z), t0: performance.now(), dur });
 }
-
-function doVisualSync(removedCells) {
-  // 移除 → 补位。简单做法：整盘按引擎重摆（原型阶段先保正确性，动画后续细化）
-  for (const [r, c] of removedCells) removeMesh(r, c);
-  for (let r = 0; r < GRID; r++) for (let c = 0; c < GRID; c++) {
-    const cell = game.board[r][c];
-    const m = candyMesh[r][c];
-    if (cell && !m) spawnCandy(r, c, true);
-    else if (cell && m) {
-      const p = cellPos(r, c);
-      if (Math.abs(m.position.x - p.x) > 0.01 || Math.abs(m.position.z - p.z) > 0.01) moveMeshTo(m, r, c);
-    } else if (!cell && m) removeMesh(r, c);
-  }
+function scaleMeshTo(m, to, dur, then) {
+  scaleAnims.push({ m, from: m.scale.x, to, t0: performance.now(), dur, then });
 }
 
+/* 视觉层与引擎的唯一同步入口：按本步事件顺序播放 */
+async function applyTurnEvents() {
+  for (const ev of game.events) {
+    if (ev.kind === 'swap') {
+      const { r1, c1, r2, c2 } = ev;
+      const m1 = candyMesh[r1][c1], m2 = candyMesh[r2][c2];
+      [candyMesh[r1][c1], candyMesh[r2][c2]] = [m2, m1];
+      if (m1) moveMeshTo(m1, r2, c2, 150);
+      if (m2) moveMeshTo(m2, r1, c1, 150);
+      await sleep(170);
+    } else if (ev.kind === 'wave') {
+      for (const [r, c] of ev.remove) destroyMesh(r, c);
+      await sleep(140);
+      // 引擎顺序是「特殊糖生成 → 重力」，所以这里必须先替换 mesh，后面的 moves 才会带着它一起下落
+      for (const cr of ev.creates || []) {
+        const proto = candyProto[cr.key];
+        if (!proto) continue;
+        const cur = candyMesh[cr.r][cr.c];
+        if (cur) { anims = anims.filter(a => a.m !== cur); boardRoot.remove(cur); candyMesh[cr.r][cr.c] = null; }
+        const m = proto.clone();
+        m.userData.key = cr.key;
+        const p = cellPos(cr.r, cr.c);
+        m.position.set(p.x, 0.012, p.z);
+        m.rotation.y = Math.random() * Math.PI * 2;
+        m.scale.setScalar(0.2);
+        boardRoot.add(m);
+        candyMesh[cr.r][cr.c] = m;
+        scaleMeshTo(m, 1, 200);
+      }
+      const st = ev.settle || { moves: [], spawns: [] };
+      // 先按 moves 迁移索引（同列自下而上，目标互不冲突）
+      const next = candyMesh.map(row => row.slice());
+      for (let r = 0; r < GRID; r++) for (let c = 0; c < GRID; c++) next[r][c] = candyMesh[r][c];
+      for (const mv of st.moves) {
+        const m = candyMesh[mv.from[0]][mv.from[1]];
+        next[mv.from[0]][mv.from[1]] = null;
+        if (m) { next[mv.to[0]][mv.to[1]] = m; moveMeshTo(m, mv.to[0], mv.to[1], 200); }
+      }
+      for (const sp of st.spawns) {
+        if (next[sp.to[0]][sp.to[1]]) continue;
+        const proto = candyProto[sp.key];
+        if (!proto) continue;
+        const m = proto.clone();
+        m.userData.key = sp.key;
+        const p = cellPos(sp.to[0], sp.to[1]);
+        m.position.set(p.x, 0.012 - sp.above * CELL, p.z);
+        m.rotation.y = Math.random() * Math.PI * 2;
+        boardRoot.add(m);
+        next[sp.to[0]][sp.to[1]] = m;
+        moveMeshTo(m, sp.to[0], sp.to[1], 220);
+      }
+      for (let r = 0; r < GRID; r++) for (let c = 0; c < GRID; c++) candyMesh[r][c] = next[r][c];
+      await sleep(230);
+      if (ev.combo >= 2) toast(`Combo ×${ev.combo}！`);
+    } else if (ev.kind === 'shuffle') {
+      rebuildBoard();
+      toast('无可合对，洗牌');
+      await sleep(260);
+    } else if (ev.kind === 'win' || ev.kind === 'lose') {
+      toast(ev.kind === 'win' ? `过关！${game.score} 分 · 点棋盘重开` : `步数用完 · 点棋盘重开`);
+    }
+  }
+  updateHud();
+}
+
+function rebuildBoard() {
+  for (let r = 0; r < GRID; r++) for (let c = 0; c < GRID; c++) {
+    if (candyMesh[r][c]) { boardRoot.remove(candyMesh[r][c]); candyMesh[r][c] = null; }
+  }
+  for (let r = 0; r < GRID; r++) for (let c = 0; c < GRID; c++) spawnCandyAt(r, c);
+}
+
+const sleep = (ms) => new Promise(res => setTimeout(res, ms));
+let busy = false;
+
 async function trySwap(a, b) {
+  if (busy || game.over) return;
   selRing.visible = false;
-  const m1 = candyMesh[a.r][a.c], m2 = candyMesh[b.r][b.c];
-  // 视觉先交换
-  if (m1 && m2) { moveMeshTo(m1, b.r, b.c, 150); moveMeshTo(m2, a.r, a.c, 150); }
-  await new Promise(res => setTimeout(res, 170));
-  const res = game.swap(a.r, a.c, b.r, b.c);
-  if (!res.valid) {
-    // 回弹
-    if (m1 && m2) { moveMeshTo(m1, a.r, a.c, 150); moveMeshTo(m2, b.r, b.c, 150); }
+  if (!game.canSwap(a.r, a.c, b.r, b.c)) {
+    // 非法：仅回弹动画，引擎不动
+    const m1 = candyMesh[a.r][a.c], m2 = candyMesh[b.r][b.c];
+    if (m1 && m2) {
+      moveMeshTo(m1, b.r, b.c, 110); moveMeshTo(m2, a.r, a.c, 110);
+      await sleep(120);
+      moveMeshTo(m1, a.r, a.c, 140); moveMeshTo(m2, b.r, b.c, 140);
+    }
     toast('无效交换');
     probeEvt('invalid_swap', { a, b });
     return;
   }
-  // 消费引擎事件
-  const waves = game.events.filter(e => e.kind === 'wave');
-  const last = waves[waves.length - 1];
-  doVisualSync(last ? last.remove : []);
-  if (waves.length >= 2) toast(`Combo ×${waves.length}！`);
-  updateHud();
+  busy = true;
+  game.swap(a.r, a.c, b.r, b.c);
+  await applyTurnEvents();
+  busy = false;
 }
 
-function onTap(nx, ny) {
-  if (xrState.mode === 'ar' && !xrState.placed) return;   // 未放置先放置
-  const cell = pickCell(nx, ny);
-  if (!cell) return;
+function tapCell(cell) {
+  if (busy) return;
+  if (game.over) { game.reset(); rebuildBoard(); updateHud(); return; }
   if (!selected) {
     selected = cell;
     const p = cellPos(cell.r, cell.c);
@@ -290,6 +365,12 @@ function onTap(nx, ny) {
   if (selected.r === cell.r && selected.c === cell.c) { selected = null; selRing.visible = false; return; }
   const a = selected; selected = null;
   trySwap(a, cell);
+}
+
+function onTap(nx, ny) {
+  if (xrState.mode === 'ar' && !xrState.placed) return;   // 未放置先放置
+  const cell = pickCell(nx, ny);
+  if (cell) tapCell(cell);
 }
 
 addEventListener('pointerdown', (e) => {
@@ -326,19 +407,6 @@ renderer.xr.addEventListener('sessionstart', () => {
     }
   });
 });
-function tapCell(cell) {
-  if (!selected) {
-    selected = cell;
-    const p = cellPos(cell.r, cell.c);
-    selRing.position.set(p.x, 0.02, p.z);
-    selRing.visible = true;
-    return;
-  }
-  if (selected.r === cell.r && selected.c === cell.c) { selected = null; selRing.visible = false; return; }
-  const a = selected; selected = null;
-  trySwap(a, cell);
-}
-
 function placeAtReticle() {
   if (!reticle.visible) return;
   boardRoot.position.setFromMatrixPosition(reticle.matrix);
@@ -377,8 +445,13 @@ renderer.setAnimationLoop((t, frame) => {
     a.m.position.lerpVectors(a.from, a.to, k);
     return k < 1;
   });
-  // 出场放大
-  boardRoot.traverse(o => { if (o.scale.x < 1 && o.parent === boardRoot) o.scale.setScalar(Math.min(1, o.scale.x + dt * 4)); });
+  // 缩放动画（出现 / 消除）
+  scaleAnims = scaleAnims.filter(a => {
+    const k = Math.min(1, (now - a.t0) / a.dur);
+    a.m.scale.setScalar(a.from + (a.to - a.from) * k);
+    if (k >= 1) { if (a.then) a.then(); return false; }
+    return true;
+  });
 
   if (frame && xrState.mode === 'ar' && !xrState.placed) {
     const refSpace = renderer.xr.getReferenceSpace();
@@ -400,6 +473,41 @@ renderer.setAnimationLoop((t, frame) => {
   renderer.render(scene, camera);
 });
 probeEvt('boot_ok', { grid: GRID, cell: CELL });
+
+/* 取证钩子：比对「引擎棋盘」与「视觉 mesh」是否一致（自动化测试用，不参与渲染） */
+window.__candyDebug = {
+  game, candyMesh, keyOf,
+  get busy() { return busy; },
+  pending() { return anims.length + scaleAnims.length; },
+  async settle(maxMs = 6000) {
+    const t0 = performance.now();
+    while ((busy || anims.length + scaleAnims.length > 0) && performance.now() - t0 < maxMs) await sleep(60);
+    await sleep(120);
+    return { busy, pending: anims.length + scaleAnims.length };
+  },
+  restart() { game.reset(); rebuildBoard(); updateHud(); },
+  cellToScreen(r, c) {
+    const p = cellPos(r, c);
+    const v = new THREE.Vector3(p.x, 0.02, p.z).applyMatrix4(boardRoot.matrixWorld).project(camera);
+    return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight };
+  },
+  desync() {
+    let bad = 0; const detail = [];
+    for (let r = 0; r < GRID; r++) for (let c = 0; c < GRID; c++) {
+      const cell = game.board[r][c], m = candyMesh[r][c];
+      let why = null;
+      if (!cell && m) why = 'mesh-without-cell';
+      else if (cell && !m) why = 'cell-without-mesh';
+      else if (cell && m && m.userData.key !== keyOf(cell)) why = `key ${m.userData.key}!=${keyOf(cell)}`;
+      else if (cell && m) { const p = cellPos(r, c); if (Math.abs(m.position.x - p.x) > 0.02 || Math.abs(m.position.z - p.z) > 0.02) why = 'pos'; }
+      if (why) { bad++; detail.push(`${r},${c}:${why}`); }
+    }
+    return { bad, detail: detail.slice(0, 12) };
+  },
+  snapshot() {
+    return { score: game.score, moves: game.moves, over: game.over, board: game.board.map(row => row.map(x => x ? (x.special || x.type) : '·')) };
+  },
+};
 </script>
 </body>
 </html>

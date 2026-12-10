@@ -97,6 +97,19 @@ python3 .agents/skills/threejs-to-spatial/scripts/score_admission.py \
 | XR 端 select 实测 | ❓ **无数据**：头显 `?probe=1` 尚未跑过 | 事件回报累计 0 次 |
 | TapTap 更新上线 | ⏸ 包体已传（ID 740236，`V-20261207` 待提审），**最后「提交审核」需本人点** | `arcade/dist/taptap/` |
 | Tripo 余额 | **22,795 积分**（熔断线 9,000 从未触碰；HD 重贴共耗 440） | `tripo.lock.json` 台账 |
+### 糖果 MR 交换 bug 修复记录（2026-12-10）
+
+用户报「交换格子有 bug」，实测复现并定位为**视觉层与引擎脱钩**，共四处：
+
+1. `candyMesh[r][c]` 从不随交换换位 → 引擎已换、mesh 索引未换，`doVisualSync` 又把糖果拽回原位（看起来「交换没生效/弹回去」）
+2. 只同步**最后一波**的消除格，连锁前几波的移除从未落到 mesh
+3. 重力补位没有位移信息，补上来的新糖沿用旧 mesh 的外观（颜色/造型与引擎不符）
+4. 文件里有**两个 `tapCell` 定义**，函数提升让旧的（无 busy/终局守卫）覆盖新的 → 连点重复扣步
+
+修复：引擎每波事件补 `settle{moves,spawns(key)}` 与 `creates`；页面改为「移除 → 生成特殊糖 → 下落 → 补位」按序播放并绑定 mesh 身份，加 `busy` 锁。
+取证：`node scripts/verify-candy-engine.mjs`、`verify-candy-scenarios.mjs`、`verify-candy-visual.mjs`（真实 Chrome 点击 121 步 / 19 次重开，最大错位 0，mesh 峰值 64 无泄漏）。
+修复前同一测试最大错位 15~16 格；过程图 `docs/candy-swap-1..4.png`。
+
 | 糖果 MR | 🟢 已拆独立仓库 `cpufreestyle/candy-match3-mr`（public，Pages 已上线并实测可玩），本仓保留同源副本 | 线上 `https://cpufreestyle.github.io/candy-match3-mr/webxr/candy.html` · `webxr/candy.html`、`assets/export/candy.manifest.json` |
 
 ## 迁移工件（8 份，四个校验器全绿）

@@ -193,20 +193,31 @@ export class CandyGame {
     for (const k of removeSet) { const [r, c] = k.split(',').map(Number); this.board[r][c] = null; }
     for (const s of specials) this.board[s.r][s.c] = { type: s.type, special: s.special };
 
-    this.events.push({ kind: 'wave', combo: this.comboCount, remove: baseCells, blast: blastEvents, points: pts });
-    this._gravity();
+    this.events.push({ kind: 'wave', combo: this.comboCount, remove: baseCells, blast: blastEvents, points: pts,
+      creates: specials.map(x => ({ r: x.r, c: x.c, key: x.special })), settle: this._gravity() });
     return pts;
   }
 
-  /* 重力 + 顶部补糖果 */
+  /* 重力 + 顶部补糖果。返回本列的位移与新生（视觉层据此动画，避免 mesh 与格子错位） */
   _gravity() {
+    const moves = [], spawns = [];
     for (let c = 0; c < this.size; c++) {
-      const col = [];
-      for (let r = this.size - 1; r >= 0; r--) if (this.board[r][c]) col.push(this.board[r][c]);
-      for (let r = this.size - 1; r >= 0; r--) {
-        this.board[r][c] = col.shift() || { type: (this.rand() * this.types) | 0, special: null };
+      const survivors = [];
+      for (let r = this.size - 1; r >= 0; r--) if (this.board[r][c]) survivors.push({ cell: this.board[r][c], from: r });
+      let write = this.size - 1;
+      for (const s of survivors) {
+        if (s.from !== write) moves.push({ from: [s.from, c], to: [write, c] });
+        this.board[write][c] = s.cell;
+        write--;
+      }
+      for (let r = write; r >= 0; r--) {
+        const fresh = { type: (this.rand() * this.types) | 0, special: null };
+        this.board[r][c] = fresh;
+        // key 供视觉层使用：连锁的多波里，board 已是终局，不能回头查类型
+        spawns.push({ to: [r, c], above: write - r + 1, key: String(fresh.type) });
       }
     }
+    return { moves, spawns };
   }
 
   /* 合法交换：相邻 + 能成消或有特殊组合（2D game.js:559-599） */
@@ -229,6 +240,7 @@ export class CandyGame {
     this.board[r1][c1] = b; this.board[r2][c2] = a;
     this.moves--;
     this.comboCount = 0;
+    this.events = [];   // 每步只保留本步事件，视觉层按序播放（也避免长跑累积）
     this.events.push({ kind: 'swap', r1, c1, r2, c2 });
 
     const combo = this._specialCombo(a, b);
@@ -241,9 +253,9 @@ export class CandyGame {
         if (this.board[r][c] && (this.board[r][c] === bomb || this.board[r][c].type === target)) cells.push([r, c]);
       this.comboCount = 1;
       this.score += cells.length * 40 * Math.min(this.comboCount, this.comboCap);
-      this.events.push({ kind: 'wave', combo: 1, remove: cells, blast: [{ r: bomb === a ? r1 : r2, c: bomb === a ? c1 : c2, special: 'color-bomb', cells: cells.map(x => x.join(',')) }], points: cells.length * 40 });
       for (const [r, c] of cells) this.board[r][c] = null;
-      this._gravity();
+      const settle = this._gravity();
+      this.events.push({ kind: 'wave', combo: 1, remove: cells, blast: [{ r: bomb === a ? r1 : r2, c: bomb === a ? c1 : c2, special: 'color-bomb', cells: cells.map(x => x.join(',')) }], points: cells.length * 40, settle });
     }
     while (this._resolveWave()) { /* 连锁直到无匹配 */ }
     this._postTurn();
@@ -291,9 +303,9 @@ export class CandyGame {
     this.comboCount = 1;
     const n = remove.size;
     this.score += n * 40 * Math.min(this.comboCount, this.comboCap);
-    this.events.push({ kind: 'wave', combo: 1, remove: [...remove].map(k => k.split(',').map(Number)), blast: [{ r: r1, c: c1, special: 'combo:' + combo.type, cells: [...remove] }], points: n * 40 });
     for (const k of remove) { const [r, c] = k.split(',').map(Number); this.board[r][c] = null; }
-    this._gravity();
+    const settle = this._gravity();
+    this.events.push({ kind: 'wave', combo: 1, remove: [...remove].map(k => k.split(',').map(Number)), blast: [{ r: r1, c: c1, special: 'combo:' + combo.type, cells: [...remove] }], points: n * 40, settle });
   }
 
   /* 无可合对 → 洗牌（game.js:1969 附近语义；本文件保证洗后必有解且尽量不成即消） */
@@ -304,10 +316,10 @@ export class CandyGame {
       for (let i = flat.length - 1; i > 0; i--) { const j = (this.rand() * (i + 1)) | 0; [flat[i], flat[j]] = [flat[j], flat[i]]; }
       let k = 0;
       for (let r = 0; r < this.size; r++) for (let c = 0; c < this.size; c++) this.board[r][c] = flat[k++] || null;
-      if (this.hasValidMove() && !this._findAllMatches().length) { this.events.push({ kind: 'shuffle' }); return; }
+      if (this.hasValidMove() && !this._findAllMatches().length) { this.events.push({ kind: 'shuffle', rebuild: true }); return; }
     }
     // 兜底：接受有解但可能带即消（下一波会自动清）
-    this.events.push({ kind: 'shuffle' });
+    this.events.push({ kind: 'shuffle', rebuild: true });
   }
 
   /* 是否存在至少一个合法交换 */
