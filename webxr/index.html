@@ -1050,7 +1050,40 @@ const grips = [];
    两手同按 → 整体抓握（移动/旋转/缩放）；单指 → 射线拖拽（限幅）。 */
 xrState.hands = [false, false];
 xrState.gw = null;
-const _gA = new THREE.Vector3(), _gB = new THREE.Vector3();
+const _handPos = [new THREE.Vector3(), new THREE.Vector3()];
+/* 两手世界位置（固定左右槽）：裸手优先取 wrist 关节 pose（WebXR Hand Input，
+   MDN：pinch 即 primary action，select 事件对手柄/裸手统一生效）；
+   手柄取 grip 空间；都拿不到返回 null，让调用方跳过本帧而不是用脏值。
+   ⚠ inputSources 的数组顺序不保证 0=左手，必须按 handedness 分槽 ——
+   否则两手交换位置时 GW 快照的连线角度反号、旋转方向错乱。
+   （手柄 fallback 的 grips[] 按 three 的 index 绑定，Meta 设备实测 0=left；
+   顺序不同的设备最多影响手柄 fallback，裸手主路径不受影响。） */
+function handPositions() {
+  const out = [null, null];
+  const srcs = renderer.xr.getSession()?.inputSources;
+  const frame = renderer.xr.getFrame?.();
+  const refSpace = renderer.xr.getReferenceSpace();
+  if (!srcs) return out;
+  for (const s of srcs) {
+    const slot = s.handedness === 'left' ? 0 : s.handedness === 'right' ? 1 : null;
+    if (slot === null) continue;
+    let got = false;
+    if (frame && refSpace && s.hand && s.hand.size) {
+      const wrist = s.hand.get('wrist');
+      const jp = wrist ? frame.getJointPose(wrist, refSpace) : null;
+      if (jp) {
+        _handPos[slot].set(jp.transform.position.x, jp.transform.position.y, jp.transform.position.z);
+        out[slot] = _handPos[slot];
+        got = true;
+      }
+    }
+    if (!got) {
+      const g = grips[slot];
+      if (g && g.visible) { g.getWorldPosition(_handPos[slot]); out[slot] = _handPos[slot]; }
+    }
+  }
+  return out;
+}
 for (let i = 0; i < 2; i++) {
   const c = renderer.xr.getController(i);
   controllers.push(c);
@@ -1069,15 +1102,17 @@ for (let i = 0; i < 2; i++) {
     if (!xrState.adjust || !xrState.placed) return;
     if (pickUI(c)) return;          // 点的是按钮，不是拖棋盘
     xrState.hands[i] = true;
-    const g0 = grips[0], g1 = grips[1];
-    if (g0 && g1 && xrState.hands[0] && xrState.hands[1]) {
+    if (xrState.hands[0] && xrState.hands[1]) {
       // 第二只手也按下 → 升级为双手抓握。此刻快照（含现有 off），
       // 之后每帧都是"绝对增量"，不会累积漂移，也不会因抖动越拉越远。
-      g0.getWorldPosition(_gA); g1.getWorldPosition(_gB);
-      xrState.gw = GW.snap(_gA.x, _gA.y, _gA.z, _gB.x, _gB.y, _gB.z, xrState.off);
-      xrState.dragging = false;
-      probeEvt('grab_twist', {});
-      return;
+      const [h0, h1] = handPositions();
+      if (h0 && h1) {
+        xrState.gw = GW.snap(h0.x, h0.y, h0.z, h1.x, h1.y, h1.z, xrState.off);
+        xrState.dragging = false;
+        probeEvt('grab_twist', {});
+        return;
+      }
+      // 两手位置还没就绪（关节数据首帧延迟）→ 不建快照，落回单指拖拽
     }
     setRayFrom(c);
     boardBase(_tmpBPos, _tmpBQ);
@@ -1780,13 +1815,15 @@ renderer.setAnimationLoop((t) => {
   // 也就是"VR 模式无法调整棋盘位置"的直接原因。
   if (renderer.xr.isPresenting) {
     // 双手 Grab & Twist：中点=移动(含升降)、连线角=旋转、间距=缩放。
-    // 每帧从抓握快照算绝对增量（非逐帧累加），不漂移、不放大头部抖动。
-    if (xrState.adjust && xrState.gw && grips[0] && grips[1]) {
-      grips[0].getWorldPosition(_gA);
-      grips[1].getWorldPosition(_gB);
-      const d = GW.delta(xrState.gw, _gA.x, _gA.y, _gA.z, _gB.x, _gB.y, _gB.z);
-      xrState.off.x = d.x; xrState.off.y = d.y; xrState.off.z = d.z;
-      xrState.off.yaw = d.yaw; xrState.off.scale = d.scale;
+    // 手位置走 handPositions() —— 裸手 wrist 关节与手柄 grip 同一入口，
+    // pinch 按住不松 = selectstart 持续态（MDN/Quest 行为一致），手势零特判。
+    if (xrState.adjust && xrState.gw) {
+      const [h0, h1] = handPositions();
+      if (h0 && h1) {
+        const d = GW.delta(xrState.gw, h0.x, h0.y, h0.z, h1.x, h1.y, h1.z);
+        xrState.off.x = d.x; xrState.off.y = d.y; xrState.off.z = d.z;
+        xrState.off.yaw = d.yaw; xrState.off.scale = d.scale;
+      }
     } else if (xrState.adjust && xrState.dragging) {
       boardBase(_tmpBPos, _tmpBQ);
       dragPlane.setFromNormalAndCoplanarPoint(_upAxis, _tmpBPos);
@@ -1971,6 +2008,18 @@ if (new URLSearchParams(location.search).get('debug')) {
     // Grab & Twist 纯数学直测口（单测与 Kotlin 镜像一致性核对用）
     gw: { snap: (a, b, off) => GW.snap(...a, ...b, off ?? xrState.off), delta: (s, a, b, o) => GW.delta(s, ...a, ...b, o) },
     gwActive: () => !!xrState.gw,
+    // 手势接线的桌面全链路验证：模拟两手坐标走 snap→(帧循环 delta)→off→变换
+    handSim(a, b) {
+      if (!xrState.gw) xrState.gw = GW.snap(a[0], a[1], a[2], b[0], b[1], b[2], xrState.off);
+      else {
+        const d = GW.delta(xrState.gw, a[0], a[1], a[2], b[0], b[1], b[2]);
+        xrState.off.x = d.x; xrState.off.y = d.y; xrState.off.z = d.z;
+        xrState.off.yaw = d.yaw; xrState.off.scale = d.scale;
+        applyBoardTransform();
+      }
+      return { snapBuilt: true, pos: xrGroup.position.toArray().map((n) => +n.toFixed(3)), scale: +xrGroup.scale.x.toFixed(3) };
+    },
+    handClear: () => { xrState.gw = null; return !xrState.gw; },
     sfx: () => SFX.info(),
     sfxPlay: (n) => SFX.play(n),
     hudUi: () => ({

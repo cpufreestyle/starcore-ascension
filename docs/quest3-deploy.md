@@ -54,8 +54,15 @@ adb reverse tcp:8080 tcp:8080
 | hit-test 放棋盘 | 已实现 | 视空间射线 + reticle，扣扳机/捏合落到真实平面 |
 | 锚点持久化 | 已实现（本轮修通） | 命中后建锚点锁定；原判定 `pos.constructor.fromMatrix` 恒为 false，此前锚点从未建立 |
 | plane-detection | 已申请 + 已修 | **本轮补上 `session.initiateRoomCapture()`**——Meta 不先调它，`detectedPlanes` 恒空 |
-| 放置后微调 | 已实现 | 点 HUD「调整」进入：按住扳机拖拽平移；面板按钮 ⟲⟳↑↓－＋重置完成 |
-| 手柄 / 手跟踪 | 已实现 | 射线自绘 + `getController(i)` 的 `select`；Quest 捏合同样触发 select |
+| 放置后微调 | 已实现 | 点 HUD「调整」进入：**双手捏住=Grab & Twist**（平移=移动含升降 / 拧=旋转 / 张开=缩放）；单指拖拽（±1.2m 限幅）；面板按钮 ⟲⟳↑↓－＋重置完成 |
+| 手柄 / 手跟踪 | 已实现 | 射线自绘 + `getController(i)` 的 `select`；Quest 捏合同样触发 select（MDN：裸手 pinch 即 primary action）。手位置统一走 `handPositions()`：裸手取 **wrist 关节 pose**（`XRInputSource.hand`）、手柄退 grip 空间；两手按 `handedness` 分固定左右槽——`inputSources` 数组顺序不保证 0=左，错位会让旋转方向反号 |
+
+### 手势验收项（真机待补）
+
+- **A9 双手捏合抓握**：不拿手柄，双手同时 pinch 按住 → 平移/拧/张开应直接挪动、旋转、缩放棋盘；任一松手即退出
+- **A10 单手食指捏合点核**：食指指向星核 + 捏合 = 选中/合成（与扳机同一条 select 路径）
+- 已知风险：Quest 系统可能把手指捏合同时当作系统级事件（transient pointer），若观察到"抓棋盘时弹出系统菜单"即为竞争，需要加 `inputSource.hand` 与 controller 的优先级判断
+- 桌面已验**接线**（`__sc.handSim` 喂两手坐标）：平移 (+0.3,−0.2) 精确落到棋盘 (0.3, 1.05, −1.55)、张开钳到上限 2.5、GW 数学 7 项断言全绿；**未验** wrist 在真机的帧率与抖动
 
 ### MR 调整的坐标约定
 
