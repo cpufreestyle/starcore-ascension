@@ -53,6 +53,13 @@ const reg = await page.evaluate(async () => {
 });
 ok('SW 已注册', !!reg && /activated|activating/.test(reg.state), JSON.stringify(reg));
 
+// 3b) 浏览器是否真把这一页认成「可安装应用」：CDP Page.getAppId 会按清单算出 app id
+//     （比 beforeinstallprompt 可靠——受控 Chrome 会话里该事件不触发，星核那次也是这样绕的）
+const cdp = await ctx.newCDPSession(page);
+const appId = await cdp.send('Page.getAppId', { url: page.url() }).catch((e) => ({ error: e.message.split('\n')[0] }));
+ok('浏览器已识别为可安装应用（Page.getAppId）', !!appId.appId && /candy\.mr/.test(appId.appId), JSON.stringify(appId).slice(0, 160));
+ok('start_url 带冷启动进 MR 参数', /autoxr=/.test(appId.recommendedId || ''), appId.recommendedId);
+
 // 4) 预缓存清单完整性：页面跑过一遍后，缓存里应当没有缺项
 await page.waitForTimeout(3500);
 const cacheInfo = await page.evaluate(async () => {

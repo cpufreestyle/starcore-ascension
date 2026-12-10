@@ -186,7 +186,17 @@ Quest 性能档沿用星核口径：目标帧率取 `supportedFrameRates` 中 �
 - 站点根按页面路径推导（`location.pathname.replace(/webxr\/.*/, '')`），所以仓库站点是 `/`、GitHub 项目页是 `/candy-match3-mr/`，同一份代码两边都能装
 - 资产 URL 统一带 `?v=ASSET_V`，且必须与 `sw.js` 预缓存清单**逐字一致**——这里踩过坑：清单里写 `/design/candy.shared.json` 而页面请求 `?v=1`，离线首开直接 `Failed to fetch`（星核的 `starcore.shared.json` 同样漏了版本，一并修了）
 - `sw.js` 预缓存改成 `Promise.allSettled` + 缺项告警：原来的 `addAll` 是全有全无，一个文件 404 会让整个 worker 装不上，进而两页都不能离线
-- 验证：`node scripts/verify-candy-pwa.mjs [url]` —— manifest 字段/图标可达/SW 接管/50 项预缓存无缺项/**断网冷启动真进游戏**/隔壁星核离线没被破坏
+- 验证：`node scripts/verify-candy-pwa.mjs [url]`，脚本会自适应站点前缀（仓库站点 `/` 与项目页 `/candy-match3-mr/` 是两套路径规则，写死绝对路径会只在其中一种下好使）
+
+| 验证对象 | 结果 |
+|---|---|
+| 本地仓库站点 `http://localhost:8080`（站点根） | ALL PASS：manifest/3 图标/SW 接管/预缓存无缺项/**断网冷启动进游戏**/星核离线未被我改坏 |
+| 本地项目页前缀（软链模拟 `/candy-match3-mr/`） | ALL PASS，含断网冷启动 |
+| **线上 Pages** `https://cpufreestyle.github.io/candy-match3-mr` | ALL PASS：SW scope 正确落在 `/candy-match3-mr/`、20 项预缓存（11 GLB + 6 代码 + 3 图标）无缺项、**断网冷启动真进游戏**、`Page.getAppId → com.cpufreestyle.candy.mr` |
+
+「可安装」这条用的是 CDP `Page.getAppId`（它会按清单算出 app id 与 start_url），不是 `beforeinstallprompt`——
+受控 Chrome 会话里后者不触发，拿它当判据会误判成不可装。
+**仍未验证**：头显里点「添加到库」后图标是否真出现在桌面、以及从图标冷启动能否自动进透视（Horizon 是否把库启动计作用户手势）。这两条只能在 Quest 上看，本机 adb 目前无设备。
 
 ## Quest 桌面快捷图标（quest-launcher/）
 
