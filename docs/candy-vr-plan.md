@@ -107,3 +107,10 @@ prompt 公式沿用星核胜出配方（perfectly symmetrical / sharp clean silh
 
 性能口径：draw call 峰值 67、三角面峰值 54,738（仍在 6 万预算内）；粒子走**单个 Points**（1 个 draw call），飘字纹理**固定 8 槽复画**（星核曾因无限新建 CanvasTexture 造成 104.9ms 尖峰），进场前 `initTexture` 预上传特效与模型贴图；掉帧时粒子预算自动收到 0.6 / 0.35。
 同步正确性不受特效影响：视觉回归仍为最大错位 0。
+
+## 九、Quest 优化轮（2026-12-11）
+
+见 `docs/quest3-deploy.md` 的「糖果 MR 部署到 Quest」一节。要点：
+瓶颈在贴图不在面数；`scripts/compress-candy-assets.mjs` 出 `assets/web/`（13.0→4.63 MB，几何逐颗一致）；
+页面优先加载压缩版、失败回落原件（`?assets=export` 可强制 A/B）；
+像素级验证压缩无损（每通道平均绝对差 0.276/255）；关掉无人使用的阴影 pass；移植星核性能档（帧率协商 + 固定注视点 + 墙钟窗口自动降档）。

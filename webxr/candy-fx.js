@@ -40,6 +40,7 @@ export function createFx({ root, boardRoot, cellPos, cellSize, colors, specialCo
   boardRoot.add(points);
   let cursor = 0;
   let budget = 1;             // 自适应降载：0.35 / 0.6 / 1
+  let levelScale = 1;         // 外部画质档位（星核那套 applyXrQuality 的落点），与自适应相乘
   const counters = { burst: 0, ring: 0, beam: 0, pop: 0, flash: 0, particles: 0 };             // 自适应降载：0.35 / 0.6 / 1
 
   /**
@@ -47,7 +48,7 @@ export function createFx({ root, boardRoot, cellPos, cellSize, colors, specialCo
    */
   function burst(worldPos, hex, n = 14, speed = 1.1, toward = null) {
     const c = new THREE.Color(hex || '#ffffff');
-    const count = Math.max(3, Math.round(n * budget));
+    const count = Math.max(3, Math.round(n * budget * levelScale));
     counters.burst++; counters.particles += count;
     for (let k = 0; k < count; k++) {
       const i = cursor; cursor = (cursor + 1) % maxBurst;
@@ -248,7 +249,7 @@ export function createFx({ root, boardRoot, cellPos, cellSize, colors, specialCo
   function stats() {
     let alive = 0;
     for (let i = 0; i < maxBurst; i++) if (life[i] > 0) alive++;
-    return { alive, capacity: maxBurst, budget, ...counters,
+    return { alive, capacity: maxBurst, budget, levelScale, ...counters,
       rings: rings.filter(r => r.life > 0).length, pops: pops.filter(p => p.life > 0).length, beams: beams.filter(b => b.life > 0).length };
   }
   function reset() {
@@ -263,5 +264,6 @@ export function createFx({ root, boardRoot, cellPos, cellSize, colors, specialCo
     for (const t of [dotTex, ...pops.map((p) => p.tex)]) { try { renderer.initTexture(t); } catch (e) { /* 退回首次使用时上传 */ } }
   }
 
-  return { burst, ring, stripeBeam, pop, flash, update, sampleFrame, stats, reset, prewarm, colorForCell, points, get budget() { return budget; } };
+  function setParticle(v) { levelScale = Math.max(0.1, Math.min(1, v)); }
+  return { burst, ring, stripeBeam, pop, flash, update, sampleFrame, stats, reset, prewarm, colorForCell, points, setParticle, get budget() { return budget; } };
 }

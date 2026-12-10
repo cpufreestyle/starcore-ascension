@@ -53,13 +53,20 @@ const GRID = B.size, CELL = B.cellMeters;      // 8 × 0.15m
 const game = new CandyGame(SHARED, Date.now() % 1e9);
 
 /* ---------- 渲染器 / 场景 ---------- */
+const Q = new URLSearchParams(location.search);
+const ASSET_OVERRIDE = Q.get('assets');           // ?assets=export 可强制用原件做 A/B
+const clamp = (v, lo, hi, d) => Math.min(hi, Math.max(lo, Number(v ?? d)));
+const FSF = clamp(Q.get('fsf') ?? Q.get('fs'), 0.5, 2, 1);   // framebuffer scale
+const FFR = clamp(Q.get('ffr'), 0, 1, 0.55);                  // fixed foveation（星核默认档）
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.xr.enabled = true;
+renderer.xr.setFramebufferScaleFactor(FSF);   // 只在 layer 创建时读取，必须早于 requestSession
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+/* 阴影曾经开着，但全场没有一颗糖设 castShadow——等于每帧白跑一个 pass 再占 1024² 深度图。
+   关掉；桌面的「贴地感」由 boardBase 的接触阴影贴图/环境光承担。 */
+renderer.shadowMap.enabled = false;
 document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -93,7 +100,10 @@ async function enterXR(mode) {
   let session;
   try { session = await navigator.xr.requestSession(mode === 'ar' ? 'immersive-ar' : 'immersive-vr', opts); }
   catch (e) { probeEvt('session_fail', { mode, msg: String(e?.message || e).slice(0, 120) }); toast('进入失败：' + e?.message); return; }
-  probeEvt('session_start', { mode });
+  probeEvt('session_start', { mode, frameRate: session.frameRate ?? null });
+  xrRateApply(session);
+  applyXrQuality(0);
+  probeEvt('perf_setup', { foveation: FFR, fsf: FSF, targetRate: perfState.targetRate });
   xrState.mode = mode; xrState.placed = false;
   renderer.xr.setReferenceSpaceType('local-floor');
   await renderer.xr.setSession(session);
@@ -154,7 +164,7 @@ const boardBase = new THREE.Mesh(
   new THREE.MeshStandardMaterial({ color: 0x2a2440, roughness: 0.7, metalness: 0.1 })
 );
 boardBase.position.y = -0.006;
-boardBase.receiveShadow = true;
+boardBase.receiveShadow = false;   // 无投影者，跟着关掉
 boardRoot.add(boardBase);
 
 const ASSETS = {
@@ -171,9 +181,32 @@ const loader = new GLTFLoader();
 const candyProto = {};   // key → THREE.Group（0..5 色糖 + 特殊糖）
 let loaded = 0;
 const totalAssets = Object.keys(ASSETS).length;
+const MAX_ANISO = renderer.capabilities.getMaxAnisotropy();
+const ASSET_SOURCES = [];
+/* 压缩版（scripts/compress-candy-assets.mjs 产出，贴图 base 1024 / normal 1024 / MR 512）
+   优先，拿不到就回落原件——这样同一份页面在只有一种资产的仓库里也不会白屏。 */
+async function loadCandyGltf(id) {
+  const order = ASSET_OVERRIDE ? [`../assets/${ASSET_OVERRIDE}/${id}.glb`] : ['web', 'export'].map((d) => `../assets/${d}/${id}.glb`);
+  let lastErr;
+  for (const url of order) {
+    try {
+      const gltf = await loader.loadAsync(url);
+      ASSET_SOURCES.push(url.split('/')[2] + ':' + id);
+      return gltf;
+    } catch (e) { lastErr = e; }
+  }
+  throw lastErr;
+}
 await Promise.all(Object.entries(ASSETS).map(async ([key, id]) => {
-  const gltf = await loader.loadAsync(`../assets/export/${id}.glb`);
+  const gltf = await loadCandyGltf(id);
   const g = gltf.scene;
+  // Quest 上棋盘是斜视角看的：各向异性把糖面在掠射角下捞回来，4x 是开销/收益的拐点
+  g.traverse((o) => {
+    const m = o.material; if (!m) return;
+    for (const t of [m.map, m.normalMap, m.metalnessMap, m.roughnessMap, m.emissiveMap, m.aoMap]) {
+      if (t) t.anisotropy = Math.min(4, MAX_ANISO);
+    }
+  });
   // 归一化：把模型缩到 0.12m 内、坐在格子里
   const box = new THREE.Box3().setFromObject(g);
   const size = box.getSize(new THREE.Vector3());
@@ -236,12 +269,22 @@ const fx = createFx({
   maxBurst: 900,
 });
 const _vCam = new THREE.Vector3();
-function burstDir() {            // boardRoot 局部空间里「朝玩家」的单位向量
+/* 90Hz 下每帧 new Vector3 会喂给 GC，这里全部复用 scratch。
+   注意：fx.burst() 只读 x/y/z 不保存引用，所以复用是安全的。 */
+const _vDir = new THREE.Vector3();
+const _vDirKeep = new THREE.Vector3();
+const _vCell = new THREE.Vector3();
+/**
+ * boardRoot 局部空间里「朝玩家」的单位向量。
+ * 返回的是复用 scratch——只在「当场用掉」的场合安全；要跨多次调用持有的，
+ * 传自己的向量进来（burstDir(_vDirKeep)），否则会被下一次调用覆盖。
+ */
+function burstDir(out = _vDir) {
   camera.getWorldPosition(_vCam);
   const v = boardRoot.worldToLocal(_vCam.clone()).setY(Math.max(0.2, _vCam.y * 0.4)).normalize();
-  return v;
+  return out.copy(v);
 }
-function cellWorld(r, c) { const p = cellPos(r, c); return new THREE.Vector3(p.x, 0.03, p.z); }
+function cellWorld(r, c) { const p = cellPos(r, c); return _vCell.set(p.x, 0.03, p.z); }
 function keyColor(key) { return SPECIAL_COLORS[key] || SHARED.candies[Number(key)]?.color || '#ffffff'; }
 
 /* 进场前把特效与模型贴图全部预上传，避免对局中首次使用踩显存上传尖峰（星核实测教训） */
@@ -295,7 +338,7 @@ async function applyTurnEvents() {
       if (m2) moveMeshTo(m2, r1, c1, 150);
       await sleep(170);
     } else if (ev.kind === 'wave') {
-      const dir = burstDir();
+      const dir = burstDir(_vDirKeep);
       for (const [r, c] of ev.remove) {
         const m = candyMesh[r][c];
         if (m) fx.flash(m, keyColor(m.userData.key));
@@ -601,6 +644,40 @@ function sampleHands(t, frame) {
   }
 }
 
+/* ---------- Quest 性能档（沿用星核已验证的策略：目标帧率取 supportedFrameRates 里 ≥72 的最低档，
+   连续两个 1s 窗口超预算才降一档，只降不升防抖） ---------- */
+const perfState = { level: 0, targetRate: null, foveation: FFR, particle: 1 };
+function xrRateApply(session) {
+  try {
+    const rates = session.supportedFrameRates;
+    if (rates && rates.length) {
+      const pick = Array.from(rates).filter((r) => r >= 72).sort((a, b) => a - b)[0] ?? null;
+      if (pick && pick !== session.frameRate) session.updateTargetFrameRate(pick);
+      perfState.targetRate = pick ?? session.frameRate ?? null;
+    } else perfState.targetRate = session.frameRate ?? null;
+  } catch (e) { perfState.targetRate = session.frameRate ?? null; }
+}
+function applyXrQuality(level) {
+  perfState.level = level;
+  // 糖果这边没有投影者，阴影 pass 早已整体关掉，可动的旋钮是粒子与注视点渲染
+  perfState.particle = level === 0 ? 1 : level === 1 ? 0.6 : 0.35;
+  perfState.foveation = level === 0 ? FFR : Math.min(1, FFR + level * 0.2);
+  fx.setParticle(perfState.particle);
+  try { renderer.xr.setFoveation(perfState.foveation); } catch (e) { /* 运行时不支持就算了 */ }
+  probeEvt('perf_level', { level, particle: perfState.particle, foveation: perfState.foveation });
+}
+let perfWinT0 = 0, perfWinFrames = 0, perfStreak = 0;
+function perfWatch(t, budgetMs) {
+  if (!renderer.xr.isPresenting) return;
+  if (!perfWinT0) { perfWinT0 = t; return; }
+  perfWinFrames++;
+  if (t - perfWinT0 < 1000) return;
+  const avg = (t - perfWinT0) / Math.max(perfWinFrames, 1);   // 墙钟帧间隔，含 GPU 与合成，比 CPU 循环耗时诚实
+  if (avg > budgetMs && ++perfStreak >= 2 && perfState.level < 2) { perfStreak = 0; applyXrQuality(perfState.level + 1); }
+  else if (avg <= budgetMs) perfStreak = 0;
+  perfWinT0 = t; perfWinFrames = 0;
+}
+
 /* ---------- HUD / toast ---------- */
 function updateHud() {
   document.getElementById('score').textContent = game.score;
@@ -660,9 +737,52 @@ renderer.setAnimationLoop((t, frame) => {
   sampleHands(t, frame);
   renderer.render(scene, camera);
   fx.update(dt, camera);
-  fx.sampleFrame(performance.now() - loopT0);
+  const loopMs = performance.now() - loopT0;
+  fx.sampleFrame(loopMs);
+  _pf.worst = Math.max(_pf.worst, loopMs);
+  if (renderer.xr.isPresenting) perfWatch(t, (1000 / (perfState.targetRate || frameRateOf() || 72)) * 1.15);
+  probePerf(t);
 });
 probeEvt('boot_ok', { grid: GRID, cell: CELL });
+
+/* 真机（Quest 浏览器）里「到底跑得好不好」必须能核查，而不是靠手感。
+   这些数字通过 probe 通道以图片请求的形式回到静态服务器日志：
+   node scripts/serve-with-probes.mjs 会把它们原样打出来。 */
+(async () => {
+  const gl = renderer.getContext();
+  const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+  const res = await Promise.allSettled([navigator.xr?.isSessionSupported?.('immersive-ar'), navigator.xr?.isSessionSupported?.('immersive-vr')]);
+  probeEvt('device_info', {
+    ua: navigator.userAgent.slice(0, 120),
+    dpr: +devicePixelRatio.toFixed(2), fbScale: FSF, foveation: FFR,
+    gpu: dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)).slice(0, 60) : 'n/a',
+    maxTex: renderer.capabilities.maxTextureSize, aniso: MAX_ANISO,
+    ar: res[0].status === 'fulfilled' ? res[0].value : 'err', vr: res[1].status === 'fulfilled' ? res[1].value : 'err',
+    glbMB: +(performance.getEntriesByType('resource').filter((r) => r.name.endsWith('.glb')).reduce((a, r) => a + (r.transferSize || r.encodedBodySize || 0), 0) / 1048576).toFixed(2),
+    assetSrc: [...new Set(ASSET_SOURCES.map((x) => x.split(':')[0]))].join(','),
+    loadMs: Math.round(performance.getEntriesByType('resource').filter((r) => r.name.endsWith('.glb')).reduce((a, r) => Math.max(a, r.responseEnd - r.startTime), 0)),
+  });
+})();
+
+let _pf = { frames: 0, ms: 0, last: 0, worst: 0 };
+function frameRateOf() { const s = renderer.xr.getSession(); return s?.frameRate || perfState.targetRate || null; }
+function probePerf(t) {
+  _pf.frames++;
+  if (!t || t - _pf.last < 2000) return;
+  const span = (t - _pf.last) / 1000;
+  const session = renderer.xr.getSession();
+  const s = renderer.info;
+  probeEvt('perf', {
+    fps: +(_pf.frames / span).toFixed(1),
+    worstFrameMs: +_pf.worst.toFixed(1),
+    xr: xrState.mode || 'desktop',
+    sessionFps: frameRateOf(), level: perfState.level, particle: perfState.particle, foveation: perfState.foveation,
+    calls: s.render.calls, tris: s.render.triangles,
+    geo: s.memory.geometries, tex: s.memory.textures,
+    fx: (() => { const x = fx.stats(); return { alive: x.alive, budget: x.budget }; })(),
+  });
+  _pf.frames = 0; _pf.ms = 0; _pf.worst = 0; _pf.last = t;
+}
 
 /* 取证钩子：比对「引擎棋盘」与「视觉 mesh」是否一致（自动化测试用，不参与渲染） */
 /* 取证钩子：只在 ?debug=1 下挂载，正常运行不暴露引擎内部 */
@@ -678,6 +798,25 @@ if (new URLSearchParams(location.search).get('debug') === '1') {
       return { busy, pending: anims.length + scaleAnims.length };
     },
     restart() { game.reset(); rebuildBoard(); fx.reset(); updateHud(); },
+    // 摆一块确定的棋盘并等首帧画完：让「资产 A/B」这类对比可复现（不受随机种子影响）
+    async stage(cells, facing) {
+      for (let r = 0; r < GRID; r++) for (let c = 0; c < GRID; c++) {
+        const v = cells ? cells[r][c] : ((r * 7 + c * 3) % 6);
+        game.board[r][c] = { type: typeof v === 'number' ? v : v.type, special: typeof v === 'object' ? v.special || null : null };
+      }
+      rebuildBoard(); updateHud();
+      // 抹掉 spawnCandyAt 的随机自转：否则两次加载姿态不同，像素对比测的是「转了多少度」而不是压缩差异
+      for (let r = 0; r < GRID; r++) for (let c = 0; c < GRID; c++) if (candyMesh[r][c]) candyMesh[r][c].rotation.y = ((r * 5 + c * 3) % 8) * (Math.PI / 4);
+      if (facing) {
+        // 掠射角：各向异性和 mipmap 只有在这个视角下差别才看得出来，正面俯视是测不出来的
+        camera.position.set(0, facing.h, facing.d);
+        camera.lookAt(0, 0, 0);
+        camera.updateProjectionMatrix();
+      }
+      await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
+      await new Promise((res) => setTimeout(res, 700));   // 贴图真正上传完
+      return { tris: renderer.info.render.triangles, tex: renderer.info.memory.textures, calls: renderer.info.render.calls };
+    },
   // 无头显时也能验到接线：拿一个 slot，喂世界坐标关节表，返回意图
   makeHandSlot() {
     const fake = { hand: true };

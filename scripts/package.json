@@ -1,0 +1,12 @@
+{
+  "name": "gamejam-build-tools",
+  "private": true,
+  "type": "module",
+  "description": "资产构建工具依赖（仅本地用；node_modules 已被根 .gitignore 排除）",
+  "devDependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
+    "sharp": "^0.33.5"
+  }
+}

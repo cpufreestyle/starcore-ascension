@@ -1,0 +1,60 @@
+// 一键部署糖果 MR 到 Quest：起站点 → adb reverse → 拉起头显浏览器 → 实时打印真机 probe 日志。
+//
+// 为什么走 adb reverse 而不是局域网 IP：WebXR 需要安全上下文，http://192.168.x.x 不是安全上下文，
+// navigator.xr 直接是 undefined；而经 adb reverse 的 http://localhost 是例外，免证书、不依赖外网。
+//
+// 用法：
+//   node scripts/deploy-quest.mjs                 # 默认 candy 页 + 8080
+//   node scripts/deploy-quest.mjs --page=webxr/index.html --port=8090
+//   node scripts/deploy-quest.mjs --params="probe=1&fs=0.85"
+//   node scripts/deploy-quest.mjs --no-browser    # 只映射端口，浏览器自己在头显里开
+import { spawnSync, spawn } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const ROOT = path.resolve(import.meta.dirname, '..');
+const arg = (k, d) => { const a = process.argv.find((x) => x.startsWith(`--${k}=`)); return a ? a.split('=').slice(1).join('=') : d; };
+const PORT = Number(arg('port', 8080));
+const PAGE = arg('page', 'webxr/candy.html');
+const PARAMS = arg('params', 'probe=1');
+const NO_BROWSER = process.argv.includes('--no-browser');
+
+const CANDIDATES = ['/opt/homebrew/bin/adb', path.join(process.env.HOME || '', 'Library/Android/sdk/platform-tools/adb'), '/usr/local/bin/adb'];
+const ADB = CANDIDATES.find((c) => fs.existsSync(c)) || 'adb';
+const run = (args, opt = {}) => spawnSync(ADB, args, { encoding: 'utf8', ...opt });
+
+const devs = run(['devices']).stdout.split('\n').slice(1).filter((l) => /\tdevice$/.test(l));
+if (!devs.length) {
+  const states = run(['devices']).stdout.trim().split('\n').slice(1).filter(Boolean);
+  console.error('没找到已授权的 Quest。');
+  if (states.length) console.error('  当前状态：' + states.join(' | ') + '（在头显里点「允许 USB 调试」）');
+  console.error(`  若不便接线：把电脑和 Quest 接同一 WiFi，浏览器开 chrome://flags 把
+    http://${arg('lanIp', '本机IP')}:${PORT}/ 设为 Insecure origins treated as secure 后访问
+    http://<本机IP>:${PORT}/${PAGE}?${PARAMS}（这是退路，adb reverse 仍是首选）`);
+  process.exit(1);
+}
+console.log('设备：' + devs[0].split('\t')[0]);
+
+// 站点服务（没起就起一个）
+const probing = spawnSync('curl', ['-s', '-o', '/dev/null', '-m', '3', `http://127.0.0.1:${PORT}/design/candy.shared.json`], { encoding: 'utf8' });
+let server = null;
+if (probing.status === 0) {
+  console.log(`站点已在 ${PORT} 运行，沿用`);
+} else {
+  server = spawn(process.execPath, [path.join(ROOT, 'scripts/serve-with-probes.mjs'), String(PORT)], { stdio: ['ignore', 'inherit', 'inherit'], cwd: ROOT });
+  await new Promise((r) => setTimeout(r, 900));
+  console.log(`已起站点服务（根=${ROOT}）`);
+}
+
+run(['reverse', `tcp:${PORT}`, `tcp:${PORT}`]);
+console.log(`adb reverse: ${run(['reverse', '--list']).stdout.trim()}`);
+
+const url = `http://localhost:${PORT}/${PAGE}?${PARAMS}`;
+if (!NO_BROWSER) {
+  const r = run(['shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', url, 'com.oculus.browser']);
+  const out = (r.stdout + r.stderr).trim();
+  console.log('拉起浏览器：' + (out || 'no output'));
+}
+console.log('\n地址（头显 Browser 也可手输）：' + url);
+console.log('进 MR 后每 2 秒会打一条 perf / hands_status。Ctrl-C 结束。');
+if (server) { const stop = () => { server.kill(); process.exit(0); }; process.on('SIGINT', stop); process.on('SIGTERM', stop); }

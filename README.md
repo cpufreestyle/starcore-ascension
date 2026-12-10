@@ -165,3 +165,8 @@ admission-report.json      ← score_admission ✓ 97.89
 - **TapTap 后台点「提交审核」**（按你自己定的规矩，最后一步不由我代点）
 - **借到 PICO 真机**并开 USB 调试；戴上头显跑一次 `?probe=1`，我才能定性「点星核点不动」到底是 select 没触发还是射线打偏
 - Discord 账号手机验证（非参赛必需，已暂缓）
+
+## Quest 优化（糖果 MR）
+
+`assets/web/` 是压缩后的糖果 GLB（13.0 MB → 4.63 MB，几何与面数逐颗未动），页面优先加载它、拿不到回落 `assets/export/`。
+部署与实测口径见 `docs/quest3-deploy.md`；一条命令：`node scripts/deploy-quest.mjs`。

@@ -1,0 +1,407 @@
+{
+  "generatedBy": "scripts/compress-candy-assets.mjs",
+  "quality": 82,
+  "policy": {
+    "baseColor": {
+      "size": 1024,
+      "format": "jpeg"
+    },
+    "normal": {
+      "size": 1024,
+      "format": "jpeg"
+    },
+    "metallicRoughness": {
+      "size": 512,
+      "format": "jpeg"
+    },
+    "occlusion": {
+      "size": 512,
+      "format": "jpeg"
+    },
+    "emissive": {
+      "size": 1024,
+      "format": "jpeg"
+    }
+  },
+  "assets": [
+    {
+      "file": "candy-blue.glb",
+      "role": "baseColor",
+      "from": "1024x1024",
+      "toSize": 1024,
+      "beforeKB": 59,
+      "afterKB": 38
+    },
+    {
+      "file": "candy-blue.glb",
+      "role": "baseColor",
+      "from": "2048x2048",
+      "toSize": 1024,
+      "beforeKB": 162,
+      "afterKB": 85
+    },
+    {
+      "file": "candy-blue.glb",
+      "role": "baseColor",
+      "from": "1024x1024",
+      "toSize": 1024,
+      "beforeKB": 361,
+      "afterKB": 54
+    },
+    {
+      "file": "candy-green.glb",
+      "role": "baseColor",
+      "from": "1024x1024",
+      "toSize": 1024,
+      "beforeKB": 234,
+      "afterKB": 167
+    },
+    {
+      "file": "candy-green.glb",
+      "role": "baseColor",
+      "from": "2048x2048",
+      "toSize": 1024,
+      "beforeKB": 415,
+      "afterKB": 203
+    },
+    {
+      "file": "candy-green.glb",
+      "role": "baseColor",
+      "from": "1024x1024",
+      "toSize": 1024,
+      "beforeKB": 699,
+      "afterKB": 75
+    },
+    {
+      "file": "candy-orange.glb",
+      "role": "baseColor",
+      "from": "1024x1024",
+      "toSize": 1024,
+      "beforeKB": 303,
+      "afterKB": 205
+    },
+    {
+      "file": "candy-orange.glb",
+      "role": "baseColor",
+      "from": "2048x2048",
+      "toSize": 1024,
+      "beforeKB": 386,
+      "afterKB": 214
+    },
+    {
+      "file": "candy-orange.glb",
+      "role": "baseColor",
+      "from": "1024x1024",
+      "toSize": 1024,
+      "beforeKB": 818,
+      "afterKB": 91
+    },
+    {
+      "file": "candy-purple.glb",
+      "role": "baseColor",
+      "from": "1024x1024",
+      "toSize": 1024,
+      "beforeKB": 123,
+      "afterKB": 81
+    },
+    {
+      "file": "candy-purple.glb",
+      "role": "baseColor",
+      "from": "2048x2048",
+      "toSize": 1024,
+      "beforeKB": 289,
+      "afterKB": 131
+    },
+    {
+      "file": "candy-purple.glb",
+      "role": "baseColor",
+      "from": "1024x1024",
+      "toSize": 1024,
+      "beforeKB": 294,
+      "afterKB": 47
+    },
+    {
+      "file": "candy-red.glb",
+      "role": "baseColor",
+      "from": "1024x1024",
+      "toSize": 1024,
+      "beforeKB": 188,
+      "afterKB": 130
+    },
+    {
+      "file": "candy-red.glb",
+      "role": "baseColor",
+      "from": "2048x2048",
+      "toSize": 1024,
+      "beforeKB": 326,
+      "afterKB": 171
+    },
+    {
+      "file": "candy-red.glb",
+      "role": "baseColor",
+      "from": "1024x1024",
+      "toSize": 1024,
+      "beforeKB": 317,
+      "afterKB": 54
+    },
+    {
+      "file": "candy-special-color-bomb.glb",
+      "role": "baseColor",
+      "from": "1024x1024",
+      "toSize": 1024,
+      "beforeKB": 279,
+      "afterKB": 176
+    },
+    {
+      "file": "candy-special-color-bomb.glb",
+      "role": "baseColor",
+      "from": "2048x2048",
+      "toSize": 1024,
+      "beforeKB": 505,
+      "afterKB": 241
+    },
+    {
+      "file": "candy-special-color-bomb.glb",
+      "role": "baseColor",
+      "from": "1024x1024",
+      "toSize": 1024,
+      "beforeKB": 904,
+      "afterKB": 107
+    },
+    {
+      "file": "candy-special-cross.glb",
+      "role": "baseColor",
+      "from": "1024x1024",
+      "toSize": 1024,
+      "beforeKB": 446,
+      "afterKB": 298
+    },
+    {
+      "file": "candy-special-cross.glb",
+      "role": "baseColor",
+      "from": "2048x2048",
+      "toSize": 1024,
+      "beforeKB": 546,
+      "afterKB": 278
+    },
+    {
+      "file": "candy-special-cross.glb",
+      "role": "baseColor",
+      "from": "1024x1024",
+      "toSize": 1024,
+      "beforeKB": 1125,
+      "afterKB": 120
+    },
+    {
+      "file": "candy-special-striped-h.glb",
+      "role": "baseColor",
+      "from": "1024x1024",
+      "toSize": 1024,
+      "beforeKB": 207,
+      "afterKB": 147
+    },
+    {
+      "file": "candy-special-striped-h.glb",
+      "role": "baseColor",
+      "from": "2048x2048",
+      "toSize": 1024,
+      "beforeKB": 273,
+      "afterKB": 158
+    },
+    {
+      "file": "candy-special-striped-h.glb",
+      "role": "baseColor",
+      "from": "1024x1024",
+      "toSize": 1024,
+      "beforeKB": 703,
+      "afterKB": 84
+    },
+    {
+      "file": "candy-special-striped-v.glb",
+      "role": "baseColor",
+      "from": "1024x1024",
+      "toSize": 1024,
+      "beforeKB": 196,
+      "afterKB": 140
+    },
+    {
+      "file": "candy-special-striped-v.glb",
+      "role": "baseColor",
+      "from": "2048x2048",
+      "toSize": 1024,
+      "beforeKB": 175,
+      "afterKB": 93
+    },
+    {
+      "file": "candy-special-striped-v.glb",
+      "role": "baseColor",
+      "from": "1024x1024",
+      "toSize": 1024,
+      "beforeKB": 532,
+      "afterKB": 56
+    },
+    {
+      "file": "candy-special-wrapped.glb",
+      "role": "baseColor",
+      "from": "1024x1024",
+      "toSize": 1024,
+      "beforeKB": 291,
+      "afterKB": 201
+    },
+    {
+      "file": "candy-special-wrapped.glb",
+      "role": "baseColor",
+      "from": "2048x2048",
+      "toSize": 1024,
+      "beforeKB": 375,
+      "afterKB": 200
+    },
+    {
+      "file": "candy-special-wrapped.glb",
+      "role": "baseColor",
+      "from": "1024x1024",
+      "toSize": 1024,
+      "beforeKB": 772,
+      "afterKB": 119
+    },
+    {
+      "file": "candy-yellow.glb",
+      "role": "baseColor",
+      "from": "1024x1024",
+      "toSize": 1024,
+      "beforeKB": 99,
+      "afterKB": 70
+    },
+    {
+      "file": "candy-yellow.glb",
+      "role": "baseColor",
+      "from": "2048x2048",
+      "toSize": 1024,
+      "beforeKB": 153,
+      "afterKB": 81
+    },
+    {
+      "file": "candy-yellow.glb",
+      "role": "baseColor",
+      "from": "1024x1024",
+      "toSize": 1024,
+      "beforeKB": 363,
+      "afterKB": 47
+    }
+  ],
+  "summary": {
+    "files": 11,
+    "glbMB": {
+      "before": 12.98,
+      "after": 4.63
+    },
+    "textureMB": {
+      "before": 12.62,
+      "after": 4.26
+    },
+    "trisMax": 896,
+    "md5": {
+      "candy-blue": "125440b1899b987fabb33c7aee785c80",
+      "candy-green": "0cc8ba3b07fd73fbd52fd9d0d92b39f6",
+      "candy-orange": "495aa198f28afce60e4d509db2f8927b",
+      "candy-purple": "924db727452584a5720ab5d5a09cb934",
+      "candy-red": "a9c36ecd34fad80d586e4fd6184d637f",
+      "candy-special-color-bomb": "4af0f2e4ad62fb5829bf61aa2121b431",
+      "candy-special-cross": "1e534525382988189afd9cbc1d0bb973",
+      "candy-special-striped-h": "fe5919b29c312cd03d89bb2fbec87db0",
+      "candy-special-striped-v": "09416390b2d6efdf4d0f6220246e401d",
+      "candy-special-wrapped": "4d0b3b434239e6a4c7336993922d23b7",
+      "candy-yellow": "ed77d0e9bed104f5cff422e39f59c2d3"
+    },
+    "geometry": [
+      {
+        "file": "candy-blue.glb",
+        "tris": 800,
+        "verts": 440,
+        "mats": 1,
+        "tex": 3,
+        "geometryIdentical": true
+      },
+      {
+        "file": "candy-green.glb",
+        "tris": 852,
+        "verts": 536,
+        "mats": 1,
+        "tex": 3,
+        "geometryIdentical": true
+      },
+      {
+        "file": "candy-orange.glb",
+        "tris": 880,
+        "verts": 750,
+        "mats": 1,
+        "tex": 3,
+        "geometryIdentical": true
+      },
+      {
+        "file": "candy-purple.glb",
+        "tris": 834,
+        "verts": 514,
+        "mats": 1,
+        "tex": 3,
+        "geometryIdentical": true
+      },
+      {
+        "file": "candy-red.glb",
+        "tris": 888,
+        "verts": 628,
+        "mats": 1,
+        "tex": 3,
+        "geometryIdentical": true
+      },
+      {
+        "file": "candy-special-color-bomb.glb",
+        "tris": 553,
+        "verts": 346,
+        "mats": 1,
+        "tex": 3,
+        "geometryIdentical": true
+      },
+      {
+        "file": "candy-special-cross.glb",
+        "tris": 896,
+        "verts": 862,
+        "mats": 1,
+        "tex": 3,
+        "geometryIdentical": true
+      },
+      {
+        "file": "candy-special-striped-h.glb",
+        "tris": 860,
+        "verts": 696,
+        "mats": 1,
+        "tex": 3,
+        "geometryIdentical": true
+      },
+      {
+        "file": "candy-special-striped-v.glb",
+        "tris": 852,
+        "verts": 476,
+        "mats": 1,
+        "tex": 3,
+        "geometryIdentical": true
+      },
+      {
+        "file": "candy-special-wrapped.glb",
+        "tris": 814,
+        "verts": 659,
+        "mats": 1,
+        "tex": 3,
+        "geometryIdentical": true
+      },
+      {
+        "file": "candy-yellow.glb",
+        "tris": 840,
+        "verts": 472,
+        "mats": 1,
+        "tex": 3,
+        "geometryIdentical": true
+      }
+    ]
+  }
+}

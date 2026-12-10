@@ -6,11 +6,12 @@
 //   默认 http://localhost:8931/webxr/candy.html
 import { createRequire } from 'node:module';
 import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 // playwright 是本机可选依赖：优先仓库内，其次全局，最后已知的临时安装目录
 const candidates = [
   process.env.PLAYWRIGHT_DIR,
-  new URL('../node_modules/playwright', import.meta.url).pathname,
+  fileURLToPath(new URL('../node_modules/playwright', import.meta.url)),   // 同上：.pathname 会把空格变成 %20
   '/tmp/qwenwork/node_modules/playwright',
 ].filter(Boolean).filter(existsSync);
 let chromium;

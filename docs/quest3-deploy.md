@@ -115,3 +115,57 @@ WebXR 的 anchor 是**不可变**的——没有"移动锚点"这种操作。所
   只影响手柄外观，不影响射线与选择。
 - `spatial-app/` 的 Kotlin 版仍是参赛主路径（PICO Space 赛道），Quest 只是提前验证
   交互与 MR 表现——两版共用 `design/starcore.shared.json` 的同一套数值。
+## 糖果 MR（webxr/candy.html）部署到 Quest
+
+```bash
+cd "/Users/a1-6/AI Shared/repo/gamejam-2027"
+node scripts/compress-candy-assets.mjs      # 生成 assets/web/（一次性，产物已入库）
+node scripts/deploy-quest.mjs               # 起服务 + adb reverse + 拉起头显浏览器
+# 等价手工步骤：
+#   node scripts/serve-with-probes.mjs 8080
+#   adb reverse tcp:8080 tcp:8080
+#   头显浏览器打开 http://localhost:8080/webxr/candy.html?probe=1
+```
+
+`deploy-quest.mjs` 在无设备时会直接打印退路（同 WiFi + `chrome://flags` 把
+`http://<本机IP>:8080/` 设成 *Insecure origins treated as secure*），不会静默失败。
+
+### 实测优化（2026-12-11）
+
+瓶颈不是面数（每颗 ≤900 面，64 格峰值 54,614 面，在 6 万预算内），是**贴图**：
+12.98 MB GLB 里 12.62 MB 是贴图（每颗糖 baseColor 2048 JPEG + normal 1024 JPEG + metallicRoughness 1024 PNG）。
+
+| 项 | 优化前 | 优化后 | 怎么保证没劣化 |
+|---|---|---|---|
+| GLB 总量 | 12.98 MB | **4.63 MB**（−64%） | `scripts/compare-candy-assets.mjs` 报下载量 13,297KB→4,741KB |
+| baseColor | 2048 JPEG | 1024 JPEG q82 4:4:4 | 同棋盘像素差分：**每通道平均绝对差 0.276/255**，可见差异像素 0.43% |
+| normal | 1024 JPEG | 1024（不动尺寸，只重编码） | 同上 |
+| metallicRoughness | 1024 PNG | 512 JPEG 4:4:4 | 4:4:4 防止通道被色度二次采样污染 |
+| 三角面/顶点/图元/材质 | — | **逐颗完全一致** | 压缩脚本回读比对，不一致直接 exit 2 |
+| 阴影 pass | 开着但无人投影 | 关掉 | 全场没有一颗糖设 `castShadow`，等于每帧白跑一个 pass + 1024² 深度图 |
+| draw call / 纹理数 | 54 / 39 | 54 / 39 | A/B 两边一致 |
+
+运行时另加：XR 各向异性 4×（掠射角下糖面细节）、`cellWorld/burstDir` 改复用 scratch 向量
+（90 Hz 下省 GC）、性能档 `?ffr=`（默认固定注视点 0.55）/ `?fsf=`（帧缓冲缩放，`requestSession` 前生效）。
+
+Quest 性能档沿用星核口径：目标帧率取 `supportedFrameRates` 中 ≥72 的最低档；
+连续两个 1 s 墙钟窗口超「目标帧率 ×1.15」就把粒子预算降到 0.6（再超到 0.35）并把 foveation 加 0.2，只降不升。
+
+### 取证通道
+
+`?probe=1` 时页面把事件以图片请求打到 `/__xrev`，`serve-with-probes.mjs` 解码成一行行日志：
+
+| 事件 | 内容 |
+|---|---|
+| `device_info` | UA、dpr、GPU 字符串、maxTextureSize、各向异性上限、ar/vr 是否支持、**GLB 实际下载 MB**、资产来源（web/export）、加载耗时 |
+| `perf`（每 2 s） | fps、最坏帧 ms、XR 模式、会话帧率、draw call、三角面、纹理数、粒子档位与档位级别 |
+| `perf_level` / `perf_setup` / `session_start` / `session_fail` | 降档动作与会话结果 |
+| `hands_status` / `pinch_grab` / `pinch_swap` / `pinch_lost` | 手势是否真的拿到关节、捏合意图 |
+
+桌面 Chrome 自检已确认通道与数字可用：`device_info {glbMB:4.63, assetSrc:"web"}`、`perf {fps, calls:66, tris:54614, tex:39}`。
+
+### 尚未验证
+
+**Quest 真机上的帧率与手跟踪**。本机 `adb devices` 目前为空（设备中途从 USB 掉线，`system_profiler` 已看不到），
+所以以上都是「桌面 Chrome + 同一页面」的证据，不等于头显达标。设备回连后跑 `node scripts/deploy-quest.mjs`，
+盯日志里的 `device_info` 与 `perf` 两条即可判定；若 `fps` 低于目标档，先试 `?fsf=0.85`，再看 `perf_level` 是否自动降档。
