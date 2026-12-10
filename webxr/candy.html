@@ -44,6 +44,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { CandyGame } from './candy-engine.js';
 import { createFx } from './candy-fx.js';
+import { createHandController, pinchStrength } from './candy-hand.js';
 
 /* 数值真源：design/candy.shared.json —— 规则引擎也读它 */
 const SHARED = await (await fetch('../design/candy.shared.json?v=1')).json();
@@ -87,7 +88,7 @@ const probeEvt = (name, data) => {
 
 async function enterXR(mode) {
   const opts = mode === 'ar'
-    ? { requiredFeatures: ['local-floor'], optionalFeatures: ['hit-test', 'anchors', 'dom-overlay'], domOverlay: { root: document.body } }
+    ? { requiredFeatures: ['local-floor'], optionalFeatures: ['hit-test', 'anchors', 'dom-overlay', 'hand-tracking'], domOverlay: { root: document.body } }
     : { optionalFeatures: ['local-floor', 'hand-tracking'] };
   let session;
   try { session = await navigator.xr.requestSession(mode === 'ar' ? 'immersive-ar' : 'immersive-vr', opts); }
@@ -465,6 +466,141 @@ function placeAtReticle() {
   toast('已放置：点糖果交换');
 }
 
+/* ---------- 手势 tracking 接线层 ---------- */
+/* 判定逻辑全在 candy-hand.js（有 Node 单测）；这里只做「取关节坐标 → 喂进去 → 把意图变成动作」*/
+const JOINT_NAMES = ['wrist','thumb-metacarpal','thumb-phalanx-proximal','thumb-phalanx-distal','thumb-tip',
+  'index-finger-metacarpal','index-finger-phalanx-proximal','index-finger-phalanx-distal','index-finger-tip',
+  'middle-finger-metacarpal','middle-finger-phalanx-proximal','middle-finger-phalanx-distal','middle-finger-tip',
+  'ring-finger-metacarpal','ring-finger-phalanx-proximal','ring-finger-phalanx-distal','ring-finger-tip',
+  'pinky-finger-metacarpal','pinky-finger-phalanx-proximal','pinky-finger-phalanx-distal','pinky-finger-tip'];
+
+const handCtl = new Map();     // inputSource → { ctl, cursor, seenJoints, pinch }
+let handProbeAt = 0;
+const _jp = new THREE.Vector3();
+
+function handSlotFor(src) {
+  let slot = handCtl.get(src);
+  if (slot) return slot;
+  const cursor = new THREE.Mesh(
+    new THREE.SphereGeometry(0.018, 12, 10),
+    new THREE.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false })
+  );
+  cursor.visible = false; cursor.renderOrder = 8;
+  boardRoot.add(cursor);
+  slot = {
+    cursor, seenJoints: 0, pinch: 0,
+    ctl: createHandController({ grid: GRID, cellMeters: CELL, onCursor: () => {} }),
+  };
+  handCtl.set(src, slot);
+  probeEvt('hand_source_added', { hand: !!src.hand, targets: (src.hand ? JOINT_NAMES.length : 0) });
+  return slot;
+}
+
+/* 世界坐标 → boardRoot 局部：判定层全在局部系里算，所以棋盘被 hit-test 锚定 / 缩放 / 旋转后手势依然对得上 */
+function toLocalJoints(worldJoints) {
+  const out = {};
+  for (const [name, p] of Object.entries(worldJoints)) {
+    _jp.set(p.x, p.y, p.z);
+    boardRoot.worldToLocal(_jp);
+    out[name] = { x: _jp.x, y: _jp.y, z: _jp.z };
+  }
+  return out;
+}
+
+/** 一帧的手（世界坐标关节表，或 null 表示这只手不在）→ 意图 */
+function driveHandWorld(slot, worldJoints) {
+  const joints = worldJoints ? toLocalJoints(worldJoints) : null;
+  slot.pinch = joints ? pinchStrength(joints) : 0;
+  if (joints) {
+    const t = joints['index-finger-tip'], b = joints['thumb-tip'];
+    if (t && b) {
+      slot.cursor.visible = true;
+      slot.cursor.position.set((t.x + b.x) / 2, 0.03, (t.z + b.z) / 2);
+      slot.cursor.scale.setScalar(0.6 + slot.pinch * 0.9);
+      slot.cursor.material.opacity = 0.35 + slot.pinch * 0.6;
+    }
+  } else slot.cursor.visible = false;
+  return slot.ctl.update(joints);
+}
+
+function readJoints(frame, refSpace, src, slot) {
+  const hand = src.hand;
+  if (!hand) return null;
+  const joints = {};
+  let got = 0;
+  for (const name of JOINT_NAMES) {
+    const space = hand.get ? hand.get(name) : hand[name];
+    if (!space) continue;
+    const pose = frame.getJointPose ? frame.getJointPose(space, refSpace) : null;
+    if (!pose) continue;
+    joints[name] = pose.transform.position;
+    got++;
+  }
+  slot.seenJoints = got;
+  return got >= JOINT_NAMES.length * 0.5 ? joints : null;   // 关节残缺（半途丢追踪）按「手不在」处理
+}
+
+function onHandIntents(src, slot, intents, frame) {
+  for (const ev of intents) {
+    if (ev.type === 'grab') {
+      if (ev.cell) {
+        probeEvt('pinch_grab', { cell: ev.cell });
+        fx.burst(cellWorld(ev.cell.r, ev.cell.c), '#ffe08a', 6, 0.5, burstDir());
+        const m = candyMesh[ev.cell.r][ev.cell.c];
+        if (m) { fx.flash(m, '#ffe08a'); m.userData.lifted = true; }
+        selected = ev.cell;
+        const p = cellPos(ev.cell.r, ev.cell.c);
+        selRing.position.set(p.x, 0.02, p.z);
+        selRing.visible = true;
+      }
+    } else if (ev.type === 'hold') {
+      if (ev.cell && candyMesh[ev.cell.r] && ev.cell) {
+        const p = cellPos(ev.cell.r, ev.cell.c);
+        selRing.position.set(p.x, 0.02, p.z);
+        selRing.visible = true;
+        selected = ev.cell;
+      }
+    } else if (ev.type === 'release') {
+      if (slot.cursor.visible) slot.cursor.visible = false;
+      const m = selected && candyMesh[selected.r] && candyMesh[selected.r][selected.c];
+      if (m) m.userData.lifted = false;
+      selRing.visible = false;
+      selected = null;
+      if (ev.lost) { probeEvt('pinch_lost', {}); return; }
+      if (ev.swap) {
+        probeEvt('pinch_swap', ev.swap);
+        trySwap(ev.swap.a, ev.swap.b);
+      }
+    }
+  }
+}
+
+function sampleHands(t, frame) {
+  const session = renderer.xr.getSession();
+  if (!session || !frame) return;
+  const refSpace = renderer.xr.getReferenceSpace();
+  let anyHand = false;
+  for (const src of session.inputSources) {
+    if (!src.hand) continue;
+    anyHand = true;
+    const slot = handSlotFor(src);
+    const joints = readJoints(frame, refSpace, src, slot);
+    onHandIntents(src, slot, driveHandWorld(slot, joints), frame);
+  }
+  // 每 2 秒回报一次手部可用性：真机上「手势到底有没有生效」必须有可核查的证据
+  // （星核那边 select 事件回报 0 次就是因为没有这类探针，只能靠猜）
+  if (frame && t - handProbeAt > 2000) {
+    handProbeAt = t;
+    const slots = [...handCtl.values()];
+    probeEvt('hands_status', {
+      sources: session.inputSources.length,
+      handSources: [...session.inputSources].filter((x) => x.hand).length,
+      joints: slots.map((x) => x.seenJoints),
+      pinch: slots.map((x) => Number((x.pinch || 0).toFixed(2))),
+    });
+  }
+}
+
 /* ---------- HUD / toast ---------- */
 function updateHud() {
   document.getElementById('score').textContent = game.score;
@@ -493,6 +629,7 @@ renderer.setAnimationLoop((t, frame) => {
   anims = anims.filter(a => {
     const k = Math.min(1, (now - a.t0) / a.dur);
     a.m.position.lerpVectors(a.from, a.to, k);
+    if (a.m.userData.lifted) a.m.position.y += 0.03;
     return k < 1;
   });
   // 缩放动画（出现 / 消除）
@@ -520,6 +657,7 @@ renderer.setAnimationLoop((t, frame) => {
     boardRoot.position.set(0, 0.85, -1.0);
     xrState.placed = true;
   }
+  sampleHands(t, frame);
   renderer.render(scene, camera);
   fx.update(dt, camera);
   fx.sampleFrame(performance.now() - loopT0);
@@ -540,6 +678,20 @@ if (new URLSearchParams(location.search).get('debug') === '1') {
       return { busy, pending: anims.length + scaleAnims.length };
     },
     restart() { game.reset(); rebuildBoard(); fx.reset(); updateHud(); },
+  // 无头显时也能验到接线：拿一个 slot，喂世界坐标关节表，返回意图
+  makeHandSlot() {
+    const fake = { hand: true };
+    const slot = handSlotFor(fake);
+    slot.ctl.reset();
+    return slot;
+  },
+  driveHand: driveHandWorld,
+  // 完整链路（含执行层）：意图 → 选中/抬糖/换糖
+  driveHandFull(slot, worldJoints) {
+    const intents = driveHandWorld(slot, worldJoints);
+    onHandIntents({ hand: true }, slot, intents, null);
+    return intents;
+  },
     cellToScreen(r, c) {
       const p = cellPos(r, c);
       const v = new THREE.Vector3(p.x, 0.02, p.z).applyMatrix4(boardRoot.matrixWorld).project(camera);
