@@ -21,14 +21,17 @@ const logs = []; page.on('console', (m) => logs.push(m.type() + ':' + m.text()))
 const errs = []; page.on('pageerror', (e) => errs.push(e.message));
 
 await page.goto(`${BASE}/webxr/candy.html?probe=1&debug=1`, { waitUntil: 'load', timeout: 90000 });
+// 站点前缀：仓库站点是 '/'，GitHub 项目页是 '/candy-match3-mr/'——写死 '/' 会在项目页下全 404
+const PREFIX = await page.evaluate(() => location.pathname.replace(/webxr\/candy\.html.*$/, ''));
+console.log('站点前缀 =', PREFIX || '/');
 await page.waitForFunction(() => !!window.__candyDebug, null, { timeout: 60000 }).catch((e) => { console.error('页面未启动，JS 错误：', errs.join('; ') || logs.join(' | ').slice(0, 300)); throw e; });
 
 // 1) manifest 可达且字段满足 Quest 的约束
-const man = await page.evaluate(async () => {
-  const r = await fetch('/webxr/candy.manifest.json');
+const man = await page.evaluate(async (pfx) => {
+  const r = await fetch(pfx + 'webxr/candy.manifest.json');
   const j = await r.json().catch(() => null);
   return { status: r.status, type: r.headers.get('content-type'), json: j };
-});
+}, PREFIX);
 ok('manifest 200 且是 JSON', man.status === 200 && /json/.test(man.type || ''), `${man.status} ${man.type}`);
 ok('display=standalone（fullscreen 在 Quest 上不可装）', man.json?.display === 'standalone');
 ok('有 maskable 图标', !!man.json?.icons?.some((i) => i.purpose === 'maskable'));
@@ -61,9 +64,9 @@ const cacheInfo = await page.evaluate(async () => {
 const names = Object.keys(cacheInfo);
 const main = names.sort().pop();
 const cached = cacheInfo[main] || [];
-const need = ['/webxr/candy.html', '/webxr/candy.manifest.json', '/webxr/candy-engine.js', '/webxr/candy-fx.js', '/webxr/candy-hand.js', '/design/candy.shared.json?v=1'];
+const need = ['candy.html', 'candy.manifest.json', 'candy-engine.js', 'candy-fx.js', 'candy-hand.js', 'candy.shared.json?v=1'];
 const glbs = (cached || []).filter((u) => u.includes('/assets/web/candy-'));
-ok('核心文件已预缓存', need.every((u) => cached.includes(u)), need.filter((u) => !cached.includes(u)).join(',') || `${cached.length} 项`);
+ok('核心文件已预缓存', need.every((u) => cached.some((c) => c.endsWith(u) || c.includes(u))), need.filter((u) => !cached.some((c) => c.includes(u))).join(',') || `${cached.length} 项`);
 ok('11 颗糖 GLB 全部进入缓存', glbs.length === 11, `${glbs.length}/11`);
 ok('没有 sw 预缓存失败告警', !logs.some((l) => l.includes('预缓存缺失')), logs.filter((l) => l.includes('预缓存缺失')).join(' | ').slice(0, 160) || 'clean');
 
@@ -79,17 +82,25 @@ const offline = await page.evaluate(async () => {
 await ctx.setOffline(false);
 ok('离线冷启动可进入游戏（SW 命中）', offline);
 
-// 6) 我改的是共享 worker，别把隔壁星核的离线弄坏：同样断网开一次
+// 6) 在含星核的仓库里，顺带确认共享 worker 没把隔壁页弄坏（独立糖果仓库没有该页 → 跳过）
+//    用全新页面探测：上一个页面刚做过断网导航，上下文可能还在重建，直接 evaluate 会踩
+//    "Execution context was destroyed"。
 const page2 = await ctx.newPage();
+await page2.goto(BASE + '/webxr/candy.html?debug=1', { waitUntil: 'load', timeout: 60000 }).catch(() => {});
+const hasStarcore = await page2.evaluate((pfx) => fetch(pfx + 'webxr/index.html').then((r) => r.status).catch(() => 0), PREFIX).catch(() => 0);
+if (hasStarcore !== 200) console.log(`SKIP 星核离线对照（此站点 index.html → ${hasStarcore}）`);
+else {
 const errs2 = []; page2.on('pageerror', (e) => errs2.push(e.message));
 await ctx.setOffline(true);
 await page2.goto(`${BASE}/webxr/index.html?debug=1`, { waitUntil: 'domcontentloaded', timeout: 60000 }).catch(() => {});
 const scOffline = await page2.evaluate(() => new Promise((res) => {
   const t0 = Date.now();
   (function w() { if (window.__sc) return res(true); if (Date.now() - t0 > 30000) return res(false); setTimeout(w, 200); })();
-}));
+}).catch(() => false)).catch(() => false);
 await ctx.setOffline(false);
 ok('星核离线冷启动未被本次改动破坏', scOffline, errs2.length ? 'JS: ' + errs2.join('; ').slice(0, 120) : '');
+}
+await page2.close().catch(() => {});
 ok('无 JS 崩溃', errs.length === 0, errs.join('; ').slice(0, 160));
 await browser.close();
 console.log(fails.length ? `\nFAILURES: ${fails.join('; ')}` : '\nALL PASS');

@@ -10,52 +10,56 @@
  */
 const CACHE = 'starcore-pwa-v2';   // v2：加入糖果 MR 预缓存 + 导航按路径各自缓存
 const ASSET_V = 10; // 与 webxr/index.html 的 ASSET_V 保持一致
-const V = (p) => `${p}?v=${ASSET_V}`;
+/* 站点根从 worker 自身位置推导：仓库站点是 '/'，GitHub 项目页是 '/candy-match3-mr/'。
+   写死绝对路径会在项目页下整份预缓存错位——离线首开时表现为「断网进不去」，很难归因。 */
+const ROOT = new URL('./', self.location).href;
+const U = (p) => ROOT + p.replace(/^\//, '');
+const V = (p) => `${U(p)}?v=${ASSET_V}`;
 const CANDY_ASSET_V = 1;          // 与 webxr/candy.html 的 ASSET_V 保持一致（改了 GLB 两边同时 +1）
-const CV = (p) => `${p}?v=${CANDY_ASSET_V}`;
+const CV = (p) => `${U(p)}?v=${CANDY_ASSET_V}`;
 
 const PRECACHE = [
-  '/webxr/',
-  '/webxr/index.html',
-  '/webxr/manifest.json',
-  '/webxr/icons/icon-192.png',
-  '/webxr/icons/icon-512.png',
-  '/webxr/icons/maskable-512.png',
+  U('/webxr/'),
+  U('/webxr/index.html'),
+  U('/webxr/manifest.json'),
+  U('/webxr/icons/icon-192.png'),
+  U('/webxr/icons/icon-512.png'),
+  U('/webxr/icons/maskable-512.png'),
   // 必须与页面实际请求的 URL 完全一致：index.html 取的是 ?v=1，清单里漏了版本，离线首开就会 miss
-  '/design/starcore.shared.json?v=1',
-  '/webxr/vendor/three/build/three.module.js',
-  '/webxr/vendor/three/examples/jsm/loaders/GLTFLoader.js',
-  '/webxr/vendor/three/examples/jsm/utils/BufferGeometryUtils.js',
-  '/webxr/vendor/three/examples/jsm/environments/RoomEnvironment.js',
-  '/webxr/vendor/three/examples/jsm/webxr/XRControllerModelFactory.js',
-  '/webxr/vendor/three/examples/jsm/libs/motion-controllers.module.js',
-  '/webxr/vendor/three/examples/jsm/postprocessing/EffectComposer.js',
-  '/webxr/vendor/three/examples/jsm/postprocessing/RenderPass.js',
-  '/webxr/vendor/three/examples/jsm/postprocessing/ShaderPass.js',
-  '/webxr/vendor/three/examples/jsm/postprocessing/MaskPass.js',
-  '/webxr/vendor/three/examples/jsm/postprocessing/UnrealBloomPass.js',
-  '/webxr/vendor/three/examples/jsm/postprocessing/OutputPass.js',
-  '/webxr/vendor/three/examples/jsm/postprocessing/Pass.js',
-  '/webxr/vendor/three/examples/jsm/shaders/CopyShader.js',
-  '/webxr/vendor/three/examples/jsm/shaders/LuminosityHighPassShader.js',
-  '/webxr/vendor/three/examples/jsm/shaders/OutputShader.js',
+  U('/design/starcore.shared.json?v=1'),
+  U('/webxr/vendor/three/build/three.module.js'),
+  U('/webxr/vendor/three/examples/jsm/loaders/GLTFLoader.js'),
+  U('/webxr/vendor/three/examples/jsm/utils/BufferGeometryUtils.js'),
+  U('/webxr/vendor/three/examples/jsm/environments/RoomEnvironment.js'),
+  U('/webxr/vendor/three/examples/jsm/webxr/XRControllerModelFactory.js'),
+  U('/webxr/vendor/three/examples/jsm/libs/motion-controllers.module.js'),
+  U('/webxr/vendor/three/examples/jsm/postprocessing/EffectComposer.js'),
+  U('/webxr/vendor/three/examples/jsm/postprocessing/RenderPass.js'),
+  U('/webxr/vendor/three/examples/jsm/postprocessing/ShaderPass.js'),
+  U('/webxr/vendor/three/examples/jsm/postprocessing/MaskPass.js'),
+  U('/webxr/vendor/three/examples/jsm/postprocessing/UnrealBloomPass.js'),
+  U('/webxr/vendor/three/examples/jsm/postprocessing/OutputPass.js'),
+  U('/webxr/vendor/three/examples/jsm/postprocessing/Pass.js'),
+  U('/webxr/vendor/three/examples/jsm/shaders/CopyShader.js'),
+  U('/webxr/vendor/three/examples/jsm/shaders/LuminosityHighPassShader.js'),
+  U('/webxr/vendor/three/examples/jsm/shaders/OutputShader.js'),
   ...[1, 2, 3, 4, 5, 6, 7].map((i) => V(`/assets/models/starcore/core-lv${i}/final.glb`)),
   V('/assets/models/starcore/core-lv8-rainbow/final.glb'),
 
   // ---- 糖果 MR（webxr/candy.html）：独立页面，共用这一个 worker（scope 只能是站点根，
   //      否则接管不到 /design 与 /assets 下的请求）----
-  '/webxr/candy.html',
-  '/webxr/candy.manifest.json',
-  '/webxr/icons/candy-192.png',
-  '/webxr/icons/candy-512.png',
-  '/webxr/icons/candy-maskable-512.png',
-  '/webxr/candy-engine.js',
-  '/webxr/candy-fx.js',
-  '/webxr/candy-hand.js',
-  CV('/design/candy.shared.json'),   // 同上：candy.html 用 ?v=ASSET_V 请求
+  U('/webxr/candy.html'),
+  U('/webxr/candy.manifest.json'),
+  U('/webxr/icons/candy-192.png'),
+  U('/webxr/icons/candy-512.png'),
+  U('/webxr/icons/candy-maskable-512.png'),
+  U('/webxr/candy-engine.js'),
+  U('/webxr/candy-fx.js'),
+  U('/webxr/candy-hand.js'),
+  CV('design/candy.shared.json'),   // 同上：candy.html 用 ?v=ASSET_V 请求
   ...['candy-red', 'candy-blue', 'candy-green', 'candy-yellow', 'candy-purple', 'candy-orange',
       'candy-special-striped-h', 'candy-special-striped-v', 'candy-special-wrapped',
-      'candy-special-cross', 'candy-special-color-bomb'].map((n) => CV(`/assets/web/${n}.glb`)),
+      'candy-special-cross', 'candy-special-color-bomb'].map((n) => CV(`assets/web/${n}.glb`)),
 ];
 
 self.addEventListener('install', (e) => {
@@ -82,7 +86,7 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET' || !req.url.startsWith(self.location.origin)) return;
   const url = new URL(req.url);
   // 只接管游戏相关路径，站点其它内容不受影响
-  if (!/^\/(webxr|design|assets)\//.test(url.pathname)) return;
+  if (!/(^|\/)(webxr|design|assets)\//.test(url.pathname)) return;   // 项目页站点根带前缀，不能要求行首 /
 
   if (req.mode === 'navigate') {
     const navKey = url.pathname;   // 按页面自身路径缓存：写死 index.html 会让糖果页覆盖星核页
@@ -93,7 +97,7 @@ self.addEventListener('fetch', (e) => {
           caches.open(CACHE).then((c) => c.put(navKey, copy));
           return res;
         })
-        .catch(() => caches.match(navKey).then((hit) => hit || caches.match('/webxr/index.html')))
+        .catch(() => caches.match(navKey).then((hit) => hit || caches.match(U('webxr/index.html'))))
     );
     return;
   }
