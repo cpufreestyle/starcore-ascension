@@ -8,6 +8,8 @@
 //   node scripts/deploy-quest.mjs --page=webxr/index.html --port=8090
 //   node scripts/deploy-quest.mjs --params="probe=1&fs=0.85"
 //   node scripts/deploy-quest.mjs --no-browser    # 只映射端口，浏览器自己在头显里开
+//   node scripts/deploy-quest.mjs --shortcuts=install    # 顺带装两个桌面图标（在线版 / 本地版）
+//   node scripts/deploy-quest.mjs --shortcuts=uninstall  # 卸载它们
 import { spawnSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -48,6 +50,32 @@ if (probing.status === 0) {
 
 run(['reverse', `tcp:${PORT}`, `tcp:${PORT}`]);
 console.log(`adb reverse: ${run(['reverse', '--list']).stdout.trim()}`);
+
+// 桌面快捷图标（quest-launcher 产的两个 APK：在线版 + 本地版）
+const SHORTCUTS = arg('shortcuts', '');
+if (SHORTCUTS) {
+  const DIST = path.join(ROOT, 'quest-launcher/dist');
+  const apks = ['candy-mr-online.apk', 'candy-mr-local.apk'].map((f) => path.join(DIST, f));
+  if (!fs.existsSync(apks[0]) || !fs.existsSync(apks[1])) {
+    console.log('缺少 APK，先构建…');
+    const b = spawnSync(process.execPath, [path.join(ROOT, 'quest-launcher/build.mjs')], { stdio: 'inherit', cwd: ROOT });
+    if (b.status !== 0) console.error('构建失败，跳过装机');
+  }
+  if (SHORTCUTS === 'install') {
+    for (const apk of apks) {
+      if (!fs.existsSync(apk)) { console.error('  缺 ' + apk); continue; }
+      const r = run(['install', '-r', apk], { encoding: 'utf8', timeout: 180000 });
+      const out = (r.stdout + r.stderr).trim();
+      console.log(/Success/.test(out) ? `  ✔ ${path.basename(apk)} 已装` : `  ✘ ${path.basename(apk)}: ${out.split('\n').pop()}`);
+      if (!/Success/.test(out) && /INSTALL_FAILED_ABORTED|USER_RESTRICTED|PERMISSION/i.test(out)) {
+        console.log('    → 头显里 设置→开发者选项 打开「未知来源应用」安装许可后重试');
+      }
+    }
+    console.log('  已安装：' + (run(['shell', 'pm', 'list', 'packages']).stdout.split('\n').filter((l) => l.includes('candy')).join(' ') || '（无，说明没装上）'));
+  } else if (SHORTCUTS === 'uninstall') {
+    for (const pkg of ['com.cpufreestyle.candy.mr', 'com.cpufreestyle.candy.mr.dev']) console.log('  ' + run(['uninstall', pkg]).stdout.trim());
+  }
+}
 
 const url = `http://localhost:${PORT}/${PAGE}?${PARAMS}`;
 if (!NO_BROWSER) {
