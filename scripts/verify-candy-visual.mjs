@@ -30,8 +30,9 @@ const browser = await chromium.launch({ channel: 'chrome' });
 const page = await browser.newPage({ viewport: { width: 900, height: 700 } });
 const errors = [];
 page.on('pageerror', e => errors.push(e.message));
-await page.goto(URL_, { waitUntil: 'networkidle', timeout: 60000 });
-await page.waitForTimeout(1200);
+await page.goto(URL_, { waitUntil: 'load', timeout: 90000 });
+// 等资产与模块就绪（线上首屏要拉 11 个 GLB + three）
+await page.waitForFunction(() => !!window.__candyDebug, null, { timeout: 60000 }).catch(() => {});
 
 if (!(await page.evaluate(() => !!window.__candyDebug))) {
   console.error('FAIL: 页面未暴露 __candyDebug 钩子（需 ?debug 或构建含钩子的版本）');
