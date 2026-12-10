@@ -24,7 +24,7 @@ try {
   ({ chromium } = await import('file://' + candidates[0] + '/index.mjs'));
 }
 
-const URL_ = process.argv[2] || 'http://localhost:8931/webxr/candy.html';
+const URL_ = process.argv[2] || 'http://localhost:8931/webxr/candy.html?debug=1';
 const TURNS = Number(process.argv[3] || 120);
 const browser = await chromium.launch({ channel: 'chrome' });
 const page = await browser.newPage({ viewport: { width: 900, height: 700 } });
@@ -35,7 +35,7 @@ await page.goto(URL_, { waitUntil: 'load', timeout: 90000 });
 await page.waitForFunction(() => !!window.__candyDebug, null, { timeout: 60000 }).catch(() => {});
 
 if (!(await page.evaluate(() => !!window.__candyDebug))) {
-  console.error('FAIL: 页面未暴露 __candyDebug 钩子（需 ?debug 或构建含钩子的版本）');
+  console.error('FAIL: 页面未暴露 __candyDebug 钩子（URL 需带 ?debug=1）');
   await browser.close(); process.exit(1);
 }
 

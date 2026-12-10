@@ -475,39 +475,42 @@ renderer.setAnimationLoop((t, frame) => {
 probeEvt('boot_ok', { grid: GRID, cell: CELL });
 
 /* 取证钩子：比对「引擎棋盘」与「视觉 mesh」是否一致（自动化测试用，不参与渲染） */
-window.__candyDebug = {
-  game, candyMesh, keyOf,
-  get busy() { return busy; },
-  pending() { return anims.length + scaleAnims.length; },
-  async settle(maxMs = 6000) {
-    const t0 = performance.now();
-    while ((busy || anims.length + scaleAnims.length > 0) && performance.now() - t0 < maxMs) await sleep(60);
-    await sleep(120);
-    return { busy, pending: anims.length + scaleAnims.length };
-  },
-  restart() { game.reset(); rebuildBoard(); updateHud(); },
-  cellToScreen(r, c) {
-    const p = cellPos(r, c);
-    const v = new THREE.Vector3(p.x, 0.02, p.z).applyMatrix4(boardRoot.matrixWorld).project(camera);
-    return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight };
-  },
-  desync() {
-    let bad = 0; const detail = [];
-    for (let r = 0; r < GRID; r++) for (let c = 0; c < GRID; c++) {
-      const cell = game.board[r][c], m = candyMesh[r][c];
-      let why = null;
-      if (!cell && m) why = 'mesh-without-cell';
-      else if (cell && !m) why = 'cell-without-mesh';
-      else if (cell && m && m.userData.key !== keyOf(cell)) why = `key ${m.userData.key}!=${keyOf(cell)}`;
-      else if (cell && m) { const p = cellPos(r, c); if (Math.abs(m.position.x - p.x) > 0.02 || Math.abs(m.position.z - p.z) > 0.02) why = 'pos'; }
-      if (why) { bad++; detail.push(`${r},${c}:${why}`); }
-    }
-    return { bad, detail: detail.slice(0, 12) };
-  },
-  snapshot() {
-    return { score: game.score, moves: game.moves, over: game.over, board: game.board.map(row => row.map(x => x ? (x.special || x.type) : '·')) };
-  },
-};
+/* 取证钩子：只在 ?debug=1 下挂载，正常运行不暴露引擎内部 */
+if (new URLSearchParams(location.search).get('debug') === '1') {
+  window.__candyDebug = {
+    game, candyMesh, keyOf,
+    get busy() { return busy; },
+    pending() { return anims.length + scaleAnims.length; },
+    async settle(maxMs = 6000) {
+      const t0 = performance.now();
+      while ((busy || anims.length + scaleAnims.length > 0) && performance.now() - t0 < maxMs) await sleep(60);
+      await sleep(120);
+      return { busy, pending: anims.length + scaleAnims.length };
+    },
+    restart() { game.reset(); rebuildBoard(); updateHud(); },
+    cellToScreen(r, c) {
+      const p = cellPos(r, c);
+      const v = new THREE.Vector3(p.x, 0.02, p.z).applyMatrix4(boardRoot.matrixWorld).project(camera);
+      return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight };
+    },
+    desync() {
+      let bad = 0; const detail = [];
+      for (let r = 0; r < GRID; r++) for (let c = 0; c < GRID; c++) {
+        const cell = game.board[r][c], m = candyMesh[r][c];
+        let why = null;
+        if (!cell && m) why = 'mesh-without-cell';
+        else if (cell && !m) why = 'cell-without-mesh';
+        else if (cell && m && m.userData.key !== keyOf(cell)) why = `key ${m.userData.key}!=${keyOf(cell)}`;
+        else if (cell && m) { const p = cellPos(r, c); if (Math.abs(m.position.x - p.x) > 0.02 || Math.abs(m.position.z - p.z) > 0.02) why = 'pos'; }
+        if (why) { bad++; detail.push(`${r},${c}:${why}`); }
+      }
+      return { bad, detail: detail.slice(0, 12) };
+    },
+    snapshot() {
+      return { score: game.score, moves: game.moves, over: game.over, board: game.board.map(row => row.map(x => x ? (x.special || x.type) : '·')) };
+    },
+  };
+}
 </script>
 </body>
 </html>
