@@ -169,6 +169,25 @@ Quest 性能档沿用星核口径：目标帧率取 `supportedFrameRates` 中 �
 **Quest 真机上的帧率与手跟踪**。本机 `adb devices` 目前为空（设备中途从 USB 掉线，`system_profiler` 已看不到），
 所以以上都是「桌面 Chrome + 同一页面」的证据，不等于头显达标。设备回连后跑 `node scripts/deploy-quest.mjs`，
 盯日志里的 `device_info` 与 `perf` 两条即可判定；若 `fps` 低于目标档，先试 `?fsf=0.85`，再看 `perf_level` 是否自动降档。
+## Quest 桌面入口：两条路线
+
+| | 怎么做 | 优点 | 代价 |
+|---|---|---|---|
+| **PWA「添加到库」**（推荐日常/演示） | 头显浏览器打开页面 → 菜单 → 添加到库/主屏幕 | 不 sideload、图标走 Meta 正规入口、离线可进（sw 预缓存 4.6MB 资产） | 要在头显里点几下；Pages 域名下才能装 |
+| **最小启动器 APK**（可自动化/兜底） | `node scripts/deploy-quest.mjs --shortcuts=install` | 我能全程命令行完成；两个 applicationId = 两个真图标 | 需要开发者模式 + 允许未知来源；拔线后 localhost 那个失效 |
+
+两条路的包标识故意错开（APK `com.cpufreestyle.candy.mr` / manifest `ovr_package_name: com.cpufreestyle.candy.mr.pwa`），
+免得装了 APK 又「添加到库」时互相顶掉。
+
+### PWA 侧接线（糖果页）
+
+- `webxr/candy.manifest.json`：`display: standalone`（Quest 上 fullscreen 会破坏可安装性）、`orientation: landscape`、含 maskable 图标
+- `start_url` 带 `?launch=pwa&autoxr=mr`：`candy.html` 从桌面冷启动会直接试 `immersive-ar`（摆桌面是这作的主场景），失败退回 `immersive-vr`，再不行留手动按钮——不会出现「图标点了没反应」的死路
+- 站点根按页面路径推导（`location.pathname.replace(/webxr\/.*/, '')`），所以仓库站点是 `/`、GitHub 项目页是 `/candy-match3-mr/`，同一份代码两边都能装
+- 资产 URL 统一带 `?v=ASSET_V`，且必须与 `sw.js` 预缓存清单**逐字一致**——这里踩过坑：清单里写 `/design/candy.shared.json` 而页面请求 `?v=1`，离线首开直接 `Failed to fetch`（星核的 `starcore.shared.json` 同样漏了版本，一并修了）
+- `sw.js` 预缓存改成 `Promise.allSettled` + 缺项告警：原来的 `addAll` 是全有全无，一个文件 404 会让整个 worker 装不上，进而两页都不能离线
+- 验证：`node scripts/verify-candy-pwa.mjs [url]` —— manifest 字段/图标可达/SW 接管/50 项预缓存无缺项/**断网冷启动真进游戏**/隔壁星核离线没被破坏
+
 ## Quest 桌面快捷图标（quest-launcher/）
 
 点图标 = 一个只干一件事的最小 APK：发 `ACTION_VIEW + BROWSABLE` 把 URL 交给 Quest Browser。

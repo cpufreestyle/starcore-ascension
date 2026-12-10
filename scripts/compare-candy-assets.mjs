@@ -28,16 +28,17 @@ catch {
 }
 
 const browser = await chromium.launch({ channel: 'chrome', args: ['--use-gl=angle'] });
+// 必须屏蔽 SW：缓存命中时 transferSize=0，A/B 的「下载体积」会全变 0（实测踩过）
 const shots = {};
 for (const variant of ['export', 'web']) {
-  const page = await browser.newPage({ viewport: { width: 800, height: 800 }, deviceScaleFactor: 2 });
+  const page = await browser.newPage({ viewport: { width: 800, height: 800 }, deviceScaleFactor: 2, serviceWorkers: 'block' });
   const errs = []; page.on('pageerror', (e) => errs.push(e.message));
   await page.goto(`${BASE}/webxr/candy.html?debug=1&probe=1&assets=${variant}`, { waitUntil: 'load', timeout: 90000 });
   await page.waitForFunction(() => !!window.__candyDebug, null, { timeout: 60000 });
   const st = await page.evaluate(() => window.__candyDebug.stage(null, { h: 0.42, d: 0.95 }));
   const file = fileURLToPath(new URL(`../docs/candy-ab-${variant}.png`, import.meta.url));   // 不能用 .pathname：目录名含空格会变成 %20 并误建目录
   await page.screenshot({ path: file, clip: { x: 90, y: 120, width: 620, height: 620 } });
-  const bytes = await page.evaluate(() => performance.getEntriesByType('resource').filter((r) => r.name.endsWith('.glb')).reduce((a, r) => a + (r.transferSize || r.encodedBodySize || 0), 0));
+  const bytes = await page.evaluate(() => performance.getEntriesByType('resource').filter((r) => r.name.includes('.glb')).reduce((a, r) => a + (r.transferSize || r.encodedBodySize || 0), 0));
   shots[variant] = { file: `docs/candy-ab-${variant}.png`, ...st, glbKB: Math.round(bytes / 1024), errs };
   await page.close();
 }

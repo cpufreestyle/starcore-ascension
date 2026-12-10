@@ -66,10 +66,13 @@ for (let i = 0; i < TURNS; i++) {
 // 连点保护：同一对快速点 4 轮，只应消耗 1 步
 const rapid = await page.evaluate(async () => {
   const D = window.__candyDebug; await D.settle();
+  // 先要足余量：剩 1~2 步时第一下点击会走「终局点棋盘重开」，步数跳回 30，
+  // 于是 delta 变成负数——那是取样问题，不是 busy 锁失效（上一版就在这里误报过）
+  if (D.game.over || D.game.moves < 8) { D.restart(); await new Promise((res) => setTimeout(res, 400)); }
   for (let r = 0; r < 8; r++) for (let c = 0; c < 7; c++) if (D.game.canSwap(r, c, r, c + 1))
     return { before: D.game.moves, s1: D.cellToScreen(r, c), s2: D.cellToScreen(r, c + 1) };
 });
-let rapidOk = true;
+let rapidOk = true, rapidDelta = null;
 if (rapid) {
   for (let k = 0; k < 4; k++) {
     await page.mouse.click(Math.round(rapid.s1.x), Math.round(rapid.s1.y));
@@ -78,13 +81,14 @@ if (rapid) {
   }
   await page.evaluate(() => window.__candyDebug.settle());
   const after = await page.evaluate(() => ({ moves: window.__candyDebug.game.moves, bad: window.__candyDebug.desync().bad }));
-  rapidOk = (rapid.before - after.moves) === 1 && after.bad === 0;
+  rapidDelta = rapid.before - after.moves;
+  rapidOk = rapidDelta === 1 && after.bad === 0;
 }
 
 const fails = [];
 if (worstDesync !== 0) fails.push(`视觉/引擎错位 ${worstDesync} 格：${worstDetail}`);
 if (meshPeak > 64) fails.push(`mesh 泄漏：峰值 ${meshPeak} > 64`);
-if (!rapidOk) fails.push('连点未被 busy 锁拦住，或多扣了步数');
+if (!rapidOk) fails.push(`连点扣步异常：4 轮点选共扣 ${rapidDelta} 步（期望 1，busy 锁应吞掉后续点击）· 错位 ${after?.bad ?? '?'}`);
 if (errors.length) fails.push('JS 报错：' + errors.join('; '));
 
 console.log(`真实点击 ${turns} 步（含 ${restarts} 次重开）· 最大错位 ${worstDesync} · mesh 峰值 ${meshPeak}`);

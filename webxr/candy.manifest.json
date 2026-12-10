@@ -1,0 +1,38 @@
+{
+  "name": "糖果消消乐 MR · Candy Match 3 MR",
+  "short_name": "糖果 MR",
+  "description": "把糖果消消乐摆到真实桌面上：8×8 棋盘、条纹/包装/十字/彩弹特殊糖链，3D 资产全部由 Tripo API 生成，支持手势捏合拖动换糖。",
+  "id": "com.cpufreestyle.candy.mr",
+  "start_url": "candy.html?launch=pwa&autoxr=mr&probe=1",
+  "scope": "../",
+  "display": "standalone",
+  "display_override": [
+    "window-placement",
+    "minimal-ui"
+  ],
+  "orientation": "landscape",
+  "background_color": "#101018",
+  "theme_color": "#101018",
+  "lang": "zh-CN",
+  "icons": [
+    {
+      "src": "icons/candy-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/candy-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/candy-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "ovr_package_name": "com.cpufreestyle.candy.mr.pwa"
+}

@@ -4,6 +4,10 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>糖果消消乐 MR — 原型</title>
+<link rel="manifest" href="./candy.manifest.json" />
+<link rel="icon" href="./icons/candy-192.png" />
+<link rel="apple-touch-icon" href="./icons/candy-192.png" />
+<meta name="theme-color" content="#101018" />
 <style>
   html, body { margin: 0; height: 100%; background: #101018; overflow: hidden;
     font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; color: #f0e9ff; }
@@ -47,7 +51,8 @@ import { createFx } from './candy-fx.js';
 import { createHandController, pinchStrength } from './candy-hand.js';
 
 /* 数值真源：design/candy.shared.json —— 规则引擎也读它 */
-const SHARED = await (await fetch('../design/candy.shared.json?v=1')).json();
+const ASSET_V = 1;   // 改了 assets/web 里的 GLB 就 +1，并同步 sw.js 的 CANDY_ASSET_V
+const SHARED = await (await fetch(`../design/candy.shared.json?v=${ASSET_V}`)).json();
 const B = SHARED.board;
 const GRID = B.size, CELL = B.cellMeters;      // 8 × 0.15m
 const game = new CandyGame(SHARED, Date.now() % 1e9);
@@ -187,10 +192,12 @@ const ASSET_SOURCES = [];
    优先，拿不到就回落原件——这样同一份页面在只有一种资产的仓库里也不会白屏。 */
 async function loadCandyGltf(id) {
   const order = ASSET_OVERRIDE ? [`../assets/${ASSET_OVERRIDE}/${id}.glb`] : ['web', 'export'].map((d) => `../assets/${d}/${id}.glb`);
+  // 版本参数只加在成功候选之后，保证与 sw.js 的清单一致
+  const withV = (u) => u + `?v=${ASSET_V}`;
   let lastErr;
   for (const url of order) {
     try {
-      const gltf = await loader.loadAsync(url);
+      const gltf = await loader.loadAsync(withV(url));
       ASSET_SOURCES.push(url.split('/')[2] + ':' + id);
       return gltf;
     } catch (e) { lastErr = e; }
@@ -745,6 +752,29 @@ renderer.setAnimationLoop((t, frame) => {
 });
 probeEvt('boot_ok', { grid: GRID, cell: CELL });
 
+// Service Worker 只在安全上下文注册（https / localhost）；注册失败不影响游戏——
+// 渐进增强，TapTap 那次非 https WebView 的教训：SW 可以没有，不能是必需品。
+if ('serviceWorker' in navigator && (isSecureContext || ['localhost', '127.0.0.1'].includes(location.hostname))) {
+  // 站点根 = 去掉 webxr/xxx.html 之后的部分：仓库站点是 '/'，GitHub 项目页是 '/candy-match3-mr/'。
+  // 写死 '/' 在项目页下会 404，且 scope 越界直接被拒。
+  const SITE_ROOT = location.pathname.replace(/webxr\/[^/]*$/, '') || '/';
+  navigator.serviceWorker.register(SITE_ROOT + 'sw.js', { scope: SITE_ROOT }).catch(() => { /* 不支持 / 被禁 / 跨路径 404 */ });
+}
+// 从桌面图标冷启动直接进 MR：?autoxr=mr 走透视（把棋盘摆桌面上才是这作的主场景），
+// 透视不可用或用户没给权限时退回 VR，再失败就留着手柄按钮，不出现死路。
+if (new URLSearchParams(location.search).get('autoxr') && navigator.xr && !renderer.xr.isPresenting) {
+  const want = new URLSearchParams(location.search).get('autoxr');
+  const order = want === 'vr' ? ['vr', 'ar'] : ['ar', 'vr'];
+  setTimeout(async () => {
+    for (const mode of order) {
+      if (renderer.xr.isPresenting) return;
+      try { await enterXR(mode); probeEvt('autoxr_ok', { mode }); return; }
+      catch (e) { probeEvt('autoxr_fail', { mode, msg: String(e?.message || e).slice(0, 100) }); }
+    }
+    toast('未能自动进入 MR · 请用下方按钮手动进入');
+  }, 1500);
+}
+
 /* 真机（Quest 浏览器）里「到底跑得好不好」必须能核查，而不是靠手感。
    这些数字通过 probe 通道以图片请求的形式回到静态服务器日志：
    node scripts/serve-with-probes.mjs 会把它们原样打出来。 */
@@ -758,9 +788,9 @@ probeEvt('boot_ok', { grid: GRID, cell: CELL });
     gpu: dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)).slice(0, 60) : 'n/a',
     maxTex: renderer.capabilities.maxTextureSize, aniso: MAX_ANISO,
     ar: res[0].status === 'fulfilled' ? res[0].value : 'err', vr: res[1].status === 'fulfilled' ? res[1].value : 'err',
-    glbMB: +(performance.getEntriesByType('resource').filter((r) => r.name.endsWith('.glb')).reduce((a, r) => a + (r.transferSize || r.encodedBodySize || 0), 0) / 1048576).toFixed(2),
+    glbMB: +(performance.getEntriesByType('resource').filter((r) => r.name.includes('.glb')).reduce((a, r) => a + (r.transferSize || r.encodedBodySize || 0), 0) / 1048576).toFixed(2),
     assetSrc: [...new Set(ASSET_SOURCES.map((x) => x.split(':')[0]))].join(','),
-    loadMs: Math.round(performance.getEntriesByType('resource').filter((r) => r.name.endsWith('.glb')).reduce((a, r) => Math.max(a, r.responseEnd - r.startTime), 0)),
+    loadMs: Math.round(performance.getEntriesByType('resource').filter((r) => r.name.includes('.glb')).reduce((a, r) => Math.max(a, r.responseEnd - r.startTime), 0)),
   });
 })();
 
