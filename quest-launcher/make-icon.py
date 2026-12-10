@@ -4,12 +4,13 @@
 两个变体：online（在线版，暖色）/ local（本地调试版，冷色 + DEV 角标），
 这样在头显桌面上不看文字也能分清点哪个。
 """
-import sys
+import sys, os, math
 from PIL import Image, ImageDraw, ImageFilter
 
 S = 512
 VARIANT = sys.argv[1] if len(sys.argv) > 1 else "online"
 OUT = sys.argv[2] if len(sys.argv) > 2 else "."
+os.makedirs(OUT, exist_ok=True)   # 调用方不必先建目录
 
 CANDY = ["#ff4d6d", "#3ea8ff", "#38d17a", "#ffd23f", "#a86bff", "#ff9040"]  # 与 shared.json 六色一致
 
@@ -84,4 +85,33 @@ if VARIANT == "local":
 img.save(f"{OUT}/icon-512.png")
 for name, size in (("mdpi", 48), ("hdpi", 72), ("xhdpi", 96), ("xxhdpi", 144), ("xxxhdpi", 192)):
     img.resize((size, size), Image.LANCZOS).save(f"{OUT}/ic_launcher-{name}.png")
-print(f"icon {VARIANT} → {OUT}/icon-512.png (+5 密度)")
+
+# maskable：系统会按各自遮罩裁边，所以内容必须缩进安全区（内接 66%），底色铺满整幅
+if VARIANT == "maskable":
+    full = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    fd = ImageDraw.Draw(full)
+    for y in range(S):
+        t = y / S
+        fd.line([(0, y), (S, y)], fill=(int(top[0] + (bot[0] - top[0]) * t),
+                                        int(top[1] + (bot[1] - top[1]) * t),
+                                        int(top[2] + (bot[2] - top[2]) * t), 255))
+    gd2 = ImageDraw.Draw(full)
+    gd2.ellipse([S * 0.1, S * 0.08, S * 0.9, S * 0.92], fill=c + (80,))
+    art = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    ad = ImageDraw.Draw(art)
+    d = ad                      # 复用下面的绘制，只是画到独立层再缩进合成
+    cx, cy = S / 2, S / 2 + 6
+    for i, hexc in enumerate(CANDY):
+        a = -math.pi / 2 + i * math.pi / 3
+        candy(cx + math.cos(a) * 118, cy + math.sin(a) * 118, 37, hexc,
+              "star" if i in (2, 5) else "wrap" if i == 3 else "ball")
+    candy(cx, cy, 78, "#ff4d6d", "ball")
+    d.rounded_rectangle([cx - 60, cy - 10, cx + 60, cy + 10], radius=10, fill=(255, 255, 255, 210))
+    d.ellipse([cx - 36, cy - 42, cx - 6, cy - 12], fill=(255, 255, 255, 120))
+    img = Image.alpha_composite(full, art)
+
+img.save(f"{OUT}/icon-512.png")
+for name, size in (("mdpi", 48), ("hdpi", 72), ("xhdpi", 96), ("xxhdpi", 144), ("xxxhdpi", 192)):
+    img.resize((size, size), Image.LANCZOS).save(f"{OUT}/ic_launcher-{name}.png")
+img.resize((192, 192), Image.LANCZOS).save(f"{OUT}/icon-192.png")
+print(f"icon {VARIANT} → {OUT}/icon-512.png / icon-192.png (+5 密度)")
