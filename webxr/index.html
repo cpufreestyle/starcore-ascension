@@ -158,6 +158,8 @@ async function enterXR(mode) {
     xrState.hitTestSource = null; xrState.anchor = null;
     // 退出会话时清掉调整态与面板，否则下次进入会带着上次的偏移和可见性
     xrState.adjust = false; xrState.dragging = false;
+    if (xrState.hands) { xrState.hands[0] = false; xrState.hands[1] = false; }
+    xrState.gw = null;
     if (typeof resetAdjust === 'function') resetAdjust();
     adjPanel.visible = false;
     // 退出会话后恢复桌面/移动浏览器配置，别把 XR 降档带回 2D 页面
@@ -648,6 +650,47 @@ function addAdjBtn(text, col, row, idx, fn) {
   adjTargets.push({ mesh: m, run: () => { SFX.play('adjust'); fn(); } });
   return m;
 }
+/* ---------- Grab & Twist（双手直接操纵：移动 + 旋转 + 缩放一体） ----------
+   Meta 官方 direct manipulation 模式：双手同时按住扳机抓住棋盘 ——
+   两手平移=移动（含升降）、两手拧=绕竖直轴旋转、两手张开/合拢=缩放。
+   这里保持纯函数（不碰渲染/SDK），可单测，Kotlin 端可原样镜像。
+   死区是"软"的（超出阈值才起量、起量后连续），避免硬阈值造成跳变。 */
+const GW = {
+  snap(ax, ay, az, bx, by, bz, off) {
+    return {
+      mx: (ax + bx) / 2, my: (ay + by) / 2, mz: (az + bz) / 2,
+      ang0: Math.atan2(bx - ax, bz - az),
+      dist0: Math.max(0.05, Math.hypot(bx - ax, by - ay, bz - az)),
+      off: { x: off.x, y: off.y, z: off.z, yaw: off.yaw, scale: off.scale },
+    };
+  },
+  delta(s, ax, ay, az, bx, by, bz, o = {}) {
+    const YAW_D = o.yawDead ?? 0.035;                 // ≈2° 起转阈值
+    const SC_D = o.scaleDead ?? 0.04;                 // ±4% 起缩阈值
+    const M_CAP = o.moveCap ?? 1.2;                   // 水平位移上限（米）
+    const Y_CAP = o.yCap ?? 0.8;
+    const S_MIN = o.scaleMin ?? 0.4, S_MAX = o.scaleMax ?? 2.5;
+    const mx = (ax + bx) / 2, my = (ay + by) / 2, mz = (az + bz) / 2;
+    const ang = Math.atan2(bx - ax, bz - az);
+    const dist = Math.max(0.05, Math.hypot(bx - ax, by - ay, bz - az));
+    let dyaw = ang - s.ang0;
+    while (dyaw > Math.PI) dyaw -= Math.PI * 2;
+    while (dyaw < -Math.PI) dyaw += Math.PI * 2;
+    dyaw = Math.sign(dyaw) * Math.max(0, Math.abs(dyaw) - YAW_D);      // 软死区
+    const rs0 = dist / s.dist0;
+    const rs = 1 + Math.sign(rs0 - 1) * Math.max(0, Math.abs(rs0 - 1) - SC_D);
+    const cl = (v, m) => Math.max(-m, Math.min(m, v));
+    return {
+      x: s.off.x + cl(mx - s.mx, M_CAP),
+      y: s.off.y + cl(my - s.my, Y_CAP),
+      z: s.off.z + cl(mz - s.mz, M_CAP),
+      yaw: s.off.yaw + dyaw,
+      scale: Math.max(S_MIN, Math.min(S_MAX, s.off.scale * rs)),
+    };
+  },
+};
+const MOVE_CLAMP = 1.2;   // 单指拖拽同样限幅：掠射角下射线交点会飞到几十米外
+
 const STEP_YAW = Math.PI / 12, STEP_H = 0.05;
 addAdjBtn('⟲', '#bfe4ff', 0, 0, () => { xrState.off.yaw -= STEP_YAW; applyBoardTransform(); });
 addAdjBtn('⟳', '#bfe4ff', 0, 1, () => { xrState.off.yaw += STEP_YAW; applyBoardTransform(); });
@@ -662,7 +705,7 @@ function toggleAdjust(on) {
   if (on && !xrState.placed) { toast('先把棋盘放置到平面上，再进调整'); return; }
   xrState.adjust = on;
   adjPanel.visible = on;
-  if (on) { toast('按住扳机拖动可平移棋盘，摇杆外的按钮管旋转/升降/缩放'); clearSelection(); }
+  if (on) { toast('双手按住扳机抓棋盘：平移=移动 · 拧=旋转 · 张开=缩放；单指可拖，按钮微调'); clearSelection(); }
 }
 
 // UI 命中测试：three 的 Raycaster 不会因为父节点隐藏就跳过子节点，
@@ -1002,6 +1045,12 @@ renderer.domElement.addEventListener('pointerdown', (ev) => {
 /* 手柄：射线指点 + trigger 选择 */
 const ctrlFactory = new XRControllerModelFactory();
 const controllers = [];
+const grips = [];
+/* 双手状态机：hands[i]=该扳机是否按下；gw=Grab&Twist 抓握快照。
+   两手同按 → 整体抓握（移动/旋转/缩放）；单指 → 射线拖拽（限幅）。 */
+xrState.hands = [false, false];
+xrState.gw = null;
+const _gA = new THREE.Vector3(), _gB = new THREE.Vector3();
 for (let i = 0; i < 2; i++) {
   const c = renderer.xr.getController(i);
   controllers.push(c);
@@ -1019,6 +1068,17 @@ for (let i = 0; i < 2; i++) {
   c.addEventListener('selectstart', () => {
     if (!xrState.adjust || !xrState.placed) return;
     if (pickUI(c)) return;          // 点的是按钮，不是拖棋盘
+    xrState.hands[i] = true;
+    const g0 = grips[0], g1 = grips[1];
+    if (g0 && g1 && xrState.hands[0] && xrState.hands[1]) {
+      // 第二只手也按下 → 升级为双手抓握。此刻快照（含现有 off），
+      // 之后每帧都是"绝对增量"，不会累积漂移，也不会因抖动越拉越远。
+      g0.getWorldPosition(_gA); g1.getWorldPosition(_gB);
+      xrState.gw = GW.snap(_gA.x, _gA.y, _gA.z, _gB.x, _gB.y, _gB.z, xrState.off);
+      xrState.dragging = false;
+      probeEvt('grab_twist', {});
+      return;
+    }
     setRayFrom(c);
     boardBase(_tmpBPos, _tmpBQ);
     dragPlane.setFromNormalAndCoplanarPoint(_upAxis, _tmpBPos);
@@ -1031,13 +1091,23 @@ for (let i = 0; i < 2; i++) {
     }
     xrState.dragging = true;
   });
-  c.addEventListener('selectend', () => { xrState.dragging = false; });
+  c.addEventListener('selectend', () => {
+    xrState.hands[i] = false;
+    if (xrState.gw && !(xrState.hands[0] && xrState.hands[1])) {
+      // 退出双手抓握时同时停掉单指拖拽 —— 否则另一只仍按住的手会以
+      // 过期的 grab 基准继续算，棋盘会朝射线方向猛跳一下。
+      xrState.gw = null;
+      xrState.dragging = false;
+    }
+    if (!xrState.hands[0] && !xrState.hands[1]) xrState.dragging = false;
+  });
   const lineGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, -1)]);
   const line = new THREE.Line(lineGeo, new THREE.LineBasicMaterial({ color: 0x9fd0ff }));
   line.scale.z = 6;
   c.add(line);
   scene.add(c);
   const grip = renderer.xr.getControllerGrip(i);
+  grips[i] = grip;   // Grab & Twist 读手柄物理位置（不是射线原点）
   // 握持模型要联网取 @webxr-input-profiles 资源包；取不到时静默降级，
   // 射线与 select 不依赖它（Quest / 无外网环境下仍可正常操作）
   try { grip.add(ctrlFactory.createControllerModel(grip)); } catch (e) { /* 无手柄模型 */ }
@@ -1058,9 +1128,10 @@ function startReposition() {
     return;
   }
   xrState.adjust = false;
-  adjPanel.visible = false;
   xrState.dragging = false;
-  xrState.placed = false;
+  xrState.gw = null;
+  if (xrState.hands) { xrState.hands[0] = false; xrState.hands[1] = false; }
+  adjPanel.visible = false;
   xrGroup.visible = true;
   reticle.visible = false;   // 下一帧由 hit-test 结果重新点亮
   probeEvt('reposition', {});
@@ -1708,17 +1779,25 @@ renderer.setAnimationLoop((t) => {
   // 此前整块写在 AR-only 条件里，VR 下面板停在世界原点、拖拽失效 ——
   // 也就是"VR 模式无法调整棋盘位置"的直接原因。
   if (renderer.xr.isPresenting) {
-    // 拖拽平移：射线 ∩ 过基准底面的水平面。锚点不可变，因此只改本地偏移，
-    // 锚点继续负责"钉在现实世界"，偏移负责玩家想要的微调。
-    if (xrState.adjust && xrState.dragging) {
+    // 双手 Grab & Twist：中点=移动(含升降)、连线角=旋转、间距=缩放。
+    // 每帧从抓握快照算绝对增量（非逐帧累加），不漂移、不放大头部抖动。
+    if (xrState.adjust && xrState.gw && grips[0] && grips[1]) {
+      grips[0].getWorldPosition(_gA);
+      grips[1].getWorldPosition(_gB);
+      const d = GW.delta(xrState.gw, _gA.x, _gA.y, _gA.z, _gB.x, _gB.y, _gB.z);
+      xrState.off.x = d.x; xrState.off.y = d.y; xrState.off.z = d.z;
+      xrState.off.yaw = d.yaw; xrState.off.scale = d.scale;
+    } else if (xrState.adjust && xrState.dragging) {
       boardBase(_tmpBPos, _tmpBQ);
       dragPlane.setFromNormalAndCoplanarPoint(_upAxis, _tmpBPos);
       for (const c of controllers) {
         if (!c.visible) continue;
         setRayFrom(c);
         if (raycaster.ray.intersectPlane(dragPlane, _hitP)) {
-          xrState.off.x = _hitP.x - _tmpBPos.x + xrState.grab.x;
-          xrState.off.z = _hitP.z - _tmpBPos.z + xrState.grab.z;
+          const cl = (v) => Math.max(-MOVE_CLAMP, Math.min(MOVE_CLAMP, v));
+          // 限幅：射线与平面近掠射时交点在几十米外，不设限棋盘会"瞬移"
+          xrState.off.x = cl(_hitP.x - _tmpBPos.x + xrState.grab.x);
+          xrState.off.z = cl(_hitP.z - _tmpBPos.z + xrState.grab.z);
         }
         break;
       }
@@ -1889,6 +1968,9 @@ if (new URLSearchParams(location.search).get('debug')) {
       scale: +xrGroup.scale.x.toFixed(4),
     }; },
     board: () => board.slice(),
+    // Grab & Twist 纯数学直测口（单测与 Kotlin 镜像一致性核对用）
+    gw: { snap: (a, b, off) => GW.snap(...a, ...b, off ?? xrState.off), delta: (s, a, b, o) => GW.delta(s, ...a, ...b, o) },
+    gwActive: () => !!xrState.gw,
     sfx: () => SFX.info(),
     sfxPlay: (n) => SFX.play(n),
     hudUi: () => ({
