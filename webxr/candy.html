@@ -43,6 +43,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { CandyGame } from './candy-engine.js';
+import { createFx } from './candy-fx.js';
 
 /* 数值真源：design/candy.shared.json —— 规则引擎也读它 */
 const SHARED = await (await fetch('../design/candy.shared.json?v=1')).json();
@@ -223,6 +224,32 @@ function destroyMesh(r, c) {
 }
 
 
+/* ---------- 特效层 ---------- */
+const LABEL = { 'striped-h': '条纹·行', 'striped-v': '条纹·列', wrapped: '包装·3×3', cross: '十字·行列', 'color-bomb': '彩弹' };
+const SPECIAL_COLORS = { 'striped-h': '#ff9ec4', 'striped-v': '#9fe8ff', wrapped: '#c9a0ff', cross: '#ffd866', 'color-bomb': '#ffffff' };
+const fx = createFx({
+  root: scene, boardRoot, cellPos, cellSize: CELL,
+  colors: SHARED.candies.map((c) => c.color),
+  specialColors: SPECIAL_COLORS,
+  overflow: 0.55,          // 对标 Jolly「stuff flying around your space」：糖屑朝玩家方向溢出
+  maxBurst: 900,
+});
+const _vCam = new THREE.Vector3();
+function burstDir() {            // boardRoot 局部空间里「朝玩家」的单位向量
+  camera.getWorldPosition(_vCam);
+  const v = boardRoot.worldToLocal(_vCam.clone()).setY(Math.max(0.2, _vCam.y * 0.4)).normalize();
+  return v;
+}
+function cellWorld(r, c) { const p = cellPos(r, c); return new THREE.Vector3(p.x, 0.03, p.z); }
+function keyColor(key) { return SPECIAL_COLORS[key] || SHARED.candies[Number(key)]?.color || '#ffffff'; }
+
+/* 进场前把特效与模型贴图全部预上传，避免对局中首次使用踩显存上传尖峰（星核实测教训） */
+fx.prewarm(renderer);
+for (const proto of Object.values(candyProto)) proto.traverse((o) => {
+  const m = o.material; if (!m) return;
+  for (const t of [m.map, m.emissiveMap, m.normalMap, m.aoMap]) if (t) { try { renderer.initTexture(t); } catch (e) {} }
+});
+
 for (let r = 0; r < GRID; r++) for (let c = 0; c < GRID; c++) spawnCandyAt(r, c);
 
 function keyOf(cell) { return cell.special || String(cell.type); }
@@ -267,7 +294,21 @@ async function applyTurnEvents() {
       if (m2) moveMeshTo(m2, r1, c1, 150);
       await sleep(170);
     } else if (ev.kind === 'wave') {
-      for (const [r, c] of ev.remove) destroyMesh(r, c);
+      const dir = burstDir();
+      for (const [r, c] of ev.remove) {
+        const m = candyMesh[r][c];
+        if (m) fx.flash(m, keyColor(m.userData.key));
+        fx.burst(cellWorld(r, c), m ? keyColor(m.userData.key) : '#ffffff', 12, 1.0, dir);
+        destroyMesh(r, c);
+      }
+      // 特殊糖爆炸的演出：条纹走光束、包装/十字走冲击波、彩弹走大范围溢出
+      for (const bl of ev.blast || []) {
+        const hex = keyColor(bl.special) || '#ffffff';
+        if (bl.special === 'striped-h') fx.stripeBeam('row', bl.r, hex, GRID, CELL);
+        else if (bl.special === 'striped-v') fx.stripeBeam('column', bl.c, hex, GRID, CELL);
+        else if (bl.special === 'wrapped' || bl.special === 'cross') fx.ring(bl.r, bl.c, hex, 2.2, 3.2);
+        else if (bl.special === 'color-bomb' || String(bl.special).startsWith('combo:')) fx.ring(bl.r, bl.c, hex, 3.4, 4.0);
+      }
       await sleep(140);
       // 引擎顺序是「特殊糖生成 → 重力」，所以这里必须先替换 mesh，后面的 moves 才会带着它一起下落
       for (const cr of ev.creates || []) {
@@ -284,6 +325,9 @@ async function applyTurnEvents() {
         boardRoot.add(m);
         candyMesh[cr.r][cr.c] = m;
         scaleMeshTo(m, 1, 200);
+        fx.ring(cr.r, cr.c, keyColor(cr.key), 1.3, 2.6);
+        fx.burst(cellWorld(cr.r, cr.c), keyColor(cr.key), 10, 0.8, burstDir());
+        fx.pop(LABEL[cr.key] || '特殊糖', cr.r, cr.c, keyColor(cr.key));
       }
       const st = ev.settle || { moves: [], spawns: [] };
       // 先按 moves 迁移索引（同列自下而上，目标互不冲突）
@@ -309,7 +353,12 @@ async function applyTurnEvents() {
       }
       for (let r = 0; r < GRID; r++) for (let c = 0; c < GRID; c++) candyMesh[r][c] = next[r][c];
       await sleep(230);
-      if (ev.combo >= 2) toast(`Combo ×${ev.combo}！`);
+      if (ev.combo >= 2) {
+        toast(`Combo ×${ev.combo}！`);
+        const mid = ev.remove[Math.floor(ev.remove.length / 2)] || [3, 3];
+        fx.pop(`×${ev.combo}`, mid[0], mid[1], ev.combo >= 4 ? '#ffd866' : '#ff9ec4');
+        if (ev.combo >= 4) fx.ring(mid[0], mid[1], '#ffd866', 2.6, 3.4);
+      }
     } else if (ev.kind === 'shuffle') {
       rebuildBoard();
       toast('无可合对，洗牌');
@@ -354,7 +403,7 @@ async function trySwap(a, b) {
 
 function tapCell(cell) {
   if (busy) return;
-  if (game.over) { game.reset(); rebuildBoard(); updateHud(); return; }
+  if (game.over) { game.reset(); rebuildBoard(); fx.reset(); updateHud(); return; }
   if (!selected) {
     selected = cell;
     const p = cellPos(cell.r, cell.c);
@@ -438,6 +487,7 @@ function toast(msg) {
 const clock = new THREE.Clock();
 renderer.setAnimationLoop((t, frame) => {
   const dt = clock.getDelta();
+  const loopT0 = performance.now();
   // 位移动画
   const now = performance.now();
   anims = anims.filter(a => {
@@ -471,6 +521,8 @@ renderer.setAnimationLoop((t, frame) => {
     xrState.placed = true;
   }
   renderer.render(scene, camera);
+  fx.update(dt, camera);
+  fx.sampleFrame(performance.now() - loopT0);
 });
 probeEvt('boot_ok', { grid: GRID, cell: CELL });
 
@@ -478,7 +530,7 @@ probeEvt('boot_ok', { grid: GRID, cell: CELL });
 /* 取证钩子：只在 ?debug=1 下挂载，正常运行不暴露引擎内部 */
 if (new URLSearchParams(location.search).get('debug') === '1') {
   window.__candyDebug = {
-    game, candyMesh, keyOf,
+    game, candyMesh, keyOf, fx, renderer,
     get busy() { return busy; },
     pending() { return anims.length + scaleAnims.length; },
     async settle(maxMs = 6000) {
@@ -487,7 +539,7 @@ if (new URLSearchParams(location.search).get('debug') === '1') {
       await sleep(120);
       return { busy, pending: anims.length + scaleAnims.length };
     },
-    restart() { game.reset(); rebuildBoard(); updateHud(); },
+    restart() { game.reset(); rebuildBoard(); fx.reset(); updateHud(); },
     cellToScreen(r, c) {
       const p = cellPos(r, c);
       const v = new THREE.Vector3(p.x, 0.02, p.z).applyMatrix4(boardRoot.matrixWorld).project(camera);
