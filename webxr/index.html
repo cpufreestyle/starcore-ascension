@@ -148,6 +148,7 @@ async function enterXR(mode) {
     }
   }
   session.addEventListener('end', () => {
+    SFX.play('exit');
     xrState.mode = null; xrState.placed = false;
     xrState.hitTestSource = null; xrState.anchor = null;
     // 退出会话时清掉调整态与面板，否则下次进入会带着上次的偏移和可见性
@@ -488,6 +489,15 @@ hudPanel.position.set(0, 1.55, -0.15);
 hudPanel.visible = false;
 boardRoot.add(hudPanel);
 
+/* HUD 功能按钮挂在 scene 空间的 hudUi，而不是 hudPanel：
+   AR 下 xrGroup 整体缩到 ~0.16，挂在里面的按钮会变成 7cm 见方，射线几乎瞄不到
+   ——这是"MR 里点不到调整/移动入口"的直接原因。hudUi 每帧跟随面板世界位置
+   并正对相机，按钮始终保持 46cm 真实尺寸（与 adjPanel 同一套已验证的做法）。 */
+const hudUi = new THREE.Group();
+hudUi.visible = false;
+scene.add(hudUi);
+const _hudPos = new THREE.Vector3();
+
 // 场景内退出按钮：VR 会话里没有 DOM，浏览器地址栏也点不到，
 // 没有它就只能靠系统菜单退出。挂在 HUD 面板下缘，与面板同变换，
 // 所以 AR 放置后仍浮在棋盘上方、始终朝向用户。
@@ -509,9 +519,9 @@ const exitBtn = new THREE.Mesh(
   new THREE.PlaneGeometry(0.46, 0.17),
   new THREE.MeshBasicMaterial({ map: exitBtnTex, transparent: true, depthTest: false })
 );
-exitBtn.position.set(0.98, -0.46, 0.01);
+exitBtn.position.set(0.55, 0, 0);
 exitBtn.renderOrder = 8;
-hudPanel.add(exitBtn);
+hudUi.add(exitBtn);
 
 // 「移动位置」按钮：MR 里放置_once_ 之后原本没有第二条路径回到选点状态，
 // 放歪了就只能认了。点它重新进入 hit-test 选点，棋盘保持可见便于对齐。
@@ -533,9 +543,9 @@ const moveBtn = new THREE.Mesh(
   new THREE.PlaneGeometry(0.58, 0.17),
   new THREE.MeshBasicMaterial({ map: moveBtnTex, transparent: true, depthTest: false })
 );
-moveBtn.position.set(0.34, -0.46, 0.01);
+moveBtn.position.set(0, 0, 0);
 moveBtn.renderOrder = 8;
-hudPanel.add(moveBtn);
+hudUi.add(moveBtn);
 
 // 「调整」入口：放置完成后进入微调模式（拖拽/旋转/升降/缩放）
 const adjustBtnTex = (() => {
@@ -556,9 +566,9 @@ const adjustBtn = new THREE.Mesh(
   new THREE.PlaneGeometry(0.46, 0.17),
   new THREE.MeshBasicMaterial({ map: adjustBtnTex, transparent: true, depthTest: false })
 );
-adjustBtn.position.set(-0.34, -0.46, 0.01);
+adjustBtn.position.set(-0.55, 0, 0);
 adjustBtn.renderOrder = 8;
-hudPanel.add(adjustBtn);
+hudUi.add(adjustBtn);
 
 /* ---------- MR 放置后的微调 ----------
    WebXR 的 anchor 不可变，所以调整不能改动锚点，只能在锚点位姿之上
@@ -630,7 +640,7 @@ function addAdjBtn(text, col, row, idx, fn) {
   m.position.set((idx - 1.5) * (w + gap), -row * (w * 0.5 + gap), 0);
   m.renderOrder = 10;
   adjPanel.add(m);
-  adjTargets.push({ mesh: m, run: fn });
+  adjTargets.push({ mesh: m, run: () => { SFX.play('adjust'); fn(); } });
   return m;
 }
 const STEP_YAW = Math.PI / 12, STEP_H = 0.05;
@@ -655,7 +665,7 @@ function toggleAdjust(on) {
 function pickUI(controller) {
   setRayFrom(controller);
   const list = [];
-  if (hudPanel.visible) for (const u of uiTargets) if (u.mesh.visible) list.push(u);
+  if (hudUi.visible) for (const u of uiTargets) if (u.mesh.visible) list.push(u);
   if (adjPanel.visible) for (const u of adjTargets) if (u.mesh.visible) list.push(u);
   if (!list.length) return null;
   const hit = raycaster.intersectObjects(list.map((u) => u.mesh), false)[0];
@@ -671,9 +681,9 @@ const _tmpBQ = new THREE.Quaternion();
 xrState.grab = { x: 0, z: 0 };
 
 const uiTargets = [
-  { mesh: adjustBtn, run: () => toggleAdjust(true) },
+  { mesh: adjustBtn, run: () => { SFX.play('ui'); toggleAdjust(true); } },
   { mesh: moveBtn, run: () => startReposition() },
-  { mesh: exitBtn, run: () => endXRSession() },
+  { mesh: exitBtn, run: () => { SFX.play('ui'); endXRSession(); } },
 ];
 
 function drawHud() {
@@ -821,6 +831,7 @@ function hasMove() {
 function endGame() {
   over = true;
   if (score > store.best) store.best = score;
+  SFX.play('over');
   toast(`无路可合 · 本局 ${score} 分 · 最高 ${store.best}`);
   setTimeout(reset, 2200);
 }
@@ -858,6 +869,7 @@ function seedPairs(pairs) {
 
 /* 爆发：lv8 合成时清掉场上所有低等级星核并计分 */
 function burst(atIdx) {
+  SFX.play('burst');
   const cleared = [];
   for (let i = 0; i < board.length; i++) {
     if (i === atIdx) continue;
@@ -919,6 +931,7 @@ function tap(idx) {
   if (selected === -1) {
     const { x, z } = cellPos(idx);
     emitBurst(x, PICK_Y, z, TIER_C[board[idx]] || '#9fd8ff', 10, 0.7);
+    SFX.play('tick', { pan: sfxPan(x, z) });
     showSelection(idx);
     return;
   }
@@ -929,6 +942,7 @@ function tap(idx) {
   clearSelection();
 
   if (!canMerge) {
+    SFX.play('reject');
     if (board[a] === board[b] && !neighbors(a).includes(b)) toast('要相邻才能合成');
     else toast('等级不同，无法合成');
     return;
@@ -945,6 +959,8 @@ function tap(idx) {
     emitBurst(x, PICK_Y, z, TIER_C[lv], 22 + lv * 6, 1.1 + lv * 0.14);
     emitRing(x, z, TIER_C[lv], 1.5 + lv * 0.18, 2.6);
     emitPop(`+${lv * RULES.merge.scorePerMerge}`, x, 0.62, z, TIER_C[lv]);
+    // 合成音按等级落在五声音阶上（buffer 基频 330Hz）
+    SFX.play('merge', { pan: sfxPan(x, z), rate: (SFX_SCALE[lv - 1] || 440) / 330 });
   }
   score += lv * RULES.merge.scorePerMerge;
   merges += 1;
@@ -985,6 +1001,7 @@ for (let i = 0; i < 2; i++) {
   const c = renderer.xr.getController(i);
   controllers.push(c);
   c.addEventListener('select', () => {
+    SFX.ensure();   // XR select 同样是用户手势，兜底解锁 AudioContext
     probeEvt('select', { mode: xrState.mode, placed: xrState.placed, adjust: xrState.adjust });
     const ui = pickUI(c);
     if (ui) { ui.run(); return; }
@@ -1022,7 +1039,19 @@ for (let i = 0; i < 2; i++) {
   scene.add(grip);
 }
 function startReposition() {
-  if (xrState.mode !== 'ar') { toast('「移动位置」仅在 MR（透视）模式下可用'); return; }
+  if (xrState.mode !== 'ar') {
+    // VR 没有真实平面可扫描，「移动位置」退化为：清掉偏移回到眼前基准位，
+    // 并直接打开调整面板 —— 而不是像原来那样报错禁用整个入口。
+    resetAdjust();
+    applyBoardTransform();
+    xrState.adjust = true;
+    adjPanel.visible = true;
+    clearSelection();
+    probeEvt('reposition_vr', {});
+    toast('已回到眼前位置 · 按住扳机拖动或用按钮微调');
+    SFX.play('ui');
+    return;
+  }
   xrState.adjust = false;
   adjPanel.visible = false;
   xrState.dragging = false;
@@ -1077,6 +1106,7 @@ function placeBoardAtReticle() {
     probeEvt('anchor', { ok: false, unsupported: true });
   }
   toast('已放置到桌面 · 现在可以合成星核');
+  SFX.play('place');
 }
 
 const tmpMat = new THREE.Matrix4();
@@ -1182,6 +1212,138 @@ boardRoot.add(dust);
 
 /* --- 合成粒子爆发：单 Points 池，位置/速度/寿命三张表轮转 --- */
 const BURST_N = 320;
+/* ---------- 音效（程序化合成，零外部文件、零网络请求） ----------
+   所有波形在首次用户手势时离线渲染成 AudioBuffer（总时长 <2s，内存可忽略），
+   之后每次播放只建一个 BufferSource。空间感用 StereoPanner：按发声点相对
+   视线的左右做声像 + 不引入 HRTF —— Quest 上开销更低，也不依赖浏览器对
+   3D audio 的实现差异。合成音用五声音阶按等级升调，是合成类玩法的核心爽感。
+   ?sfx=0 关闭，?sfx=0.5 调音量。 */
+const SFX_VOL = Number(new URLSearchParams(location.search).get('sfx') ?? 1);
+const SFX_SCALE = [261.63, 293.66, 329.63, 392.0, 440.0, 523.25, 587.33, 659.25]; // lv1..8
+const SFX = (() => {
+  let ctx = null, master = null, failed = false;
+  const bufs = {};
+  const nz = () => Math.random() * 2 - 1;
+  function buf(dur, render) {
+    const sr = ctx.sampleRate;
+    const b = ctx.createBuffer(1, Math.max(1, Math.ceil(sr * dur)), sr);
+    render(b.getChannelData(0), sr);
+    return b;
+  }
+  function build() {
+    // 选中：极短 tick（高频正弦 + 起始噪声 click）
+    bufs.tick = buf(0.07, (d, sr) => {
+      for (let i = 0; i < d.length; i++) { const t = i / sr;
+        d[i] = Math.sin(2 * Math.PI * 880 * t) * Math.exp(-t * 45) * 0.4 + nz() * Math.exp(-t * 320) * 0.2; }
+    });
+    // 合成基准音：上滑主音 + 五度泛音 + 起音打击感（播放时按等级 playbackRate 升调）
+    bufs.merge = buf(0.3, (d, sr) => {
+      for (let i = 0; i < d.length; i++) { const t = i / sr, k = t / 0.3;
+        const f = 330 * (1 + k * 0.45), env = Math.exp(-t * 9);
+        d[i] = (Math.sin(2 * Math.PI * f * t) + 0.5 * Math.sin(2 * Math.PI * f * 1.5 * t)
+              + 0.25 * Math.sin(2 * Math.PI * f * 2 * t)) * env * 0.3
+              + nz() * Math.exp(-t * 70) * 0.15; }
+    });
+    // 放置棋盘 / 落子：低频「咚」
+    bufs.place = buf(0.18, (d, sr) => {
+      for (let i = 0; i < d.length; i++) { const t = i / sr;
+        d[i] = Math.sin(2 * Math.PI * (200 - t * 360) * t) * Math.exp(-t * 20) * 0.55
+             + nz() * Math.exp(-t * 95) * 0.12; }
+    });
+    // 无效操作：低而短的钝音
+    bufs.reject = buf(0.11, (d, sr) => {
+      for (let i = 0; i < d.length; i++) { const t = i / sr;
+        d[i] = Math.sin(2 * Math.PI * 145 * t) * Math.exp(-t * 28) * 0.4; }
+    });
+    // 彩虹爆发：噪声 sweep + 大和弦
+    bufs.burst = buf(0.6, (d, sr) => {
+      for (let i = 0; i < d.length; i++) { const t = i / sr;
+        const chord = (Math.sin(2 * Math.PI * 523 * t) + Math.sin(2 * Math.PI * 659 * t)
+                     + Math.sin(2 * Math.PI * 784 * t)) / 3;
+        d[i] = chord * Math.min(1, t * 40) * Math.exp(-Math.max(0, t - 0.05) * 5.5) * 0.45
+             + nz() * Math.exp(-t * 3.2) * 0.3; }
+    });
+    // 进入 / 退出 XR：三音琶音 上/下行
+    bufs.enter = buf(0.34, (d, sr) => {
+      for (let i = 0; i < d.length; i++) { const t = i / sr;
+        const seg = Math.min(2, Math.floor(t / 0.11)), st = t - seg * 0.11;
+        d[i] = Math.sin(2 * Math.PI * SFX_SCALE[2 + seg * 2] * st) * Math.exp(-st * 22) * 0.3; }
+    });
+    bufs.exit = buf(0.34, (d, sr) => {
+      for (let i = 0; i < d.length; i++) { const t = i / sr;
+        const seg = Math.min(2, Math.floor(t / 0.11)), st = t - seg * 0.11;
+        d[i] = Math.sin(2 * Math.PI * SFX_SCALE[6 - seg * 2] * st) * Math.exp(-st * 22) * 0.3; }
+    });
+    bufs.ui = buf(0.05, (d, sr) => {
+      for (let i = 0; i < d.length; i++) { const t = i / sr;
+        d[i] = Math.sin(2 * Math.PI * 1180 * t) * Math.exp(-t * 65) * 0.35; }
+    });
+    bufs.adjust = buf(0.04, (d, sr) => {
+      for (let i = 0; i < d.length; i++) { const t = i / sr;
+        d[i] = Math.sin(2 * Math.PI * 760 * t) * Math.exp(-t * 85) * 0.25; }
+    });
+    // 游戏结束：下行小三度
+    bufs.over = buf(0.7, (d, sr) => {
+      for (let i = 0; i < d.length; i++) { const t = i / sr;
+        const seg = Math.min(2, Math.floor(t / 0.22)), st = t - seg * 0.22;
+        d[i] = Math.sin(2 * Math.PI * [392, 329.63, 261.63][seg] * st) * Math.exp(-st * 7) * 0.28; }
+    });
+  }
+  function ensure() {
+    if (ctx) { if (ctx.state === 'suspended') ctx.resume().catch(() => {}); return true; }
+    if (failed || SFX_VOL <= 0) return false;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) { failed = true; return false; }
+      ctx = new AC();
+      master = ctx.createGain();
+      master.gain.value = 0.85 * SFX_VOL;
+      master.connect(ctx.destination);
+      build();
+      return true;
+    } catch (e) { failed = true; return false; }
+  }
+  function play(name, opts = {}) {
+    if (!ensure()) return;
+    const b = bufs[name];
+    if (!b) return;
+    try {
+      const src = ctx.createBufferSource();
+      src.buffer = b;
+      if (opts.rate) src.playbackRate.value = opts.rate;
+      let node = src;
+      if (opts.g && opts.g !== 1) { const g = ctx.createGain(); g.gain.value = opts.g; node.connect(g); node = g; }
+      if (opts.pan && ctx.createStereoPanner) {
+        const p = ctx.createStereoPanner();
+        p.pan.value = Math.max(-1, Math.min(1, opts.pan));
+        node.connect(p); node = p;
+      }
+      node.connect(master);
+      src.start();
+    } catch (e) { /* 音频节点耗尽等异常不影响游戏 */ }
+  }
+  return {
+    ensure, play,
+    info: () => ({ on: !!ctx && SFX_VOL > 0, state: ctx ? ctx.state : 'none', buffers: Object.keys(bufs).length, vol: SFX_VOL }),
+  };
+})();
+// 首次任意指针手势解锁 AudioContext（浏览器 autoplay 策略），ensure 幂等
+document.addEventListener('pointerdown', () => SFX.ensure(), true);
+const _sfxA = new THREE.Vector3(), _sfxR = new THREE.Vector3();
+/* 声像：取发声点相对相机 right 向量的左右分量。不 new，避免每帧 GC。 */
+function sfxPan(x, z) {
+  try {
+    const cam = renderer.xr.isPresenting ? (renderer.xr.getCamera() || camera) : camera;
+    cam.getWorldPosition(_sfxA);
+    cam.getWorldQuaternion(_sfxTmpQ ?? (_sfxTmpQ = new THREE.Quaternion()));
+    const dx = x - _sfxA.x, dz = z - _sfxA.z;
+    const right = _sfxR.set(1, 0, 0).applyQuaternion(_sfxTmpQ);
+    const d = Math.hypot(dx, dz) || 1;
+    return Math.max(-0.85, Math.min(0.85, (dx * right.x + dz * right.z) / d * 0.9));
+  } catch (e) { return 0; }
+}
+let _sfxTmpQ = null;
+
 const burstPts = makePoints(BURST_N, 0.09, 0.95);
 const bPos = burstPts.geometry.attributes.position.array;
 const bCol = burstPts.geometry.attributes.color.array;
@@ -1525,7 +1687,7 @@ renderer.setAnimationLoop((t) => {
     if (!hitAny) aimDot.visible = false;
   } else if (aimDot.visible) aimDot.visible = false;
 
-  // AR：hit-test 找真实平面；已锚定则用锚点位姿钉住棋盘
+  // AR：hit-test 找真实平面（仅 MR 需要；VR 的摆位在 sessionstart 已定好）
   if (renderer.xr.isPresenting && xrState.mode === 'ar') {
     const frame = renderer.xr.getFrame?.();
     const refSpace = renderer.xr.getReferenceSpace();
@@ -1536,7 +1698,12 @@ renderer.setAnimationLoop((t) => {
         if (pose) { reticle.visible = true; reticle.matrix.fromArray(pose.transform.matrix); }
       } else reticle.visible = false;
     }
-    // 拖拽平移：射线 ∩ 过锚点底面的水平面。锚点不可变，因此只改本地偏移，
+  }
+  // 调整系统对 VR / AR 通用：最终变换 = 基准位姿(锚点或眼前摆位) ∘ 本地偏移。
+  // 此前整块写在 AR-only 条件里，VR 下面板停在世界原点、拖拽失效 ——
+  // 也就是"VR 模式无法调整棋盘位置"的直接原因。
+  if (renderer.xr.isPresenting) {
+    // 拖拽平移：射线 ∩ 过基准底面的水平面。锚点不可变，因此只改本地偏移，
     // 锚点继续负责"钉在现实世界"，偏移负责玩家想要的微调。
     if (xrState.adjust && xrState.dragging) {
       boardBase(_tmpBPos, _tmpBQ);
@@ -1570,6 +1737,16 @@ renderer.setAnimationLoop((t) => {
         adjPanel.position.set(_panelPos.x, _panelPos.y + 0.3, _panelPos.z);
       }
     }
+    // HUD 功能按钮组：跟随面板世界位置、落在其下缘、正对相机（真实尺寸，不随缩）
+    hudUi.visible = hudPanel.visible;
+    if (hudUi.visible) {
+      const _hcam = renderer.xr.getCamera?.();
+      hudPanel.getWorldPosition(_hudPos);
+      hudUi.position.set(_hudPos.x, _hudPos.y - 0.42, _hudPos.z);
+      if (_hcam) { _hcam.getWorldPosition(_camPos); hudUi.lookAt(_camPos); }
+    }
+  } else if (hudUi.visible) {
+    hudUi.visible = false;   // 退出会话后按钮组不能残留在桌面场景里
   }
 
   if (!renderer.xr.isPresenting) {
@@ -1612,11 +1789,22 @@ const BOARD_DESKTOP = new THREE.Vector3(0, 0, 0);
 const BOARD_XR = new THREE.Vector3(0, 1.05, -1.35);
 xrGroup.position.copy(BOARD_DESKTOP);
 renderer.xr.addEventListener('sessionstart', () => {
+  SFX.ensure();
+  SFX.play('enter');
   hudPanel.visible = true;
   if (xrState.mode !== 'ar') {          // VR：沿用原来的"浮在眼前"摆位
     xrGroup.position.copy(BOARD_XR);
     xrGroup.rotation.x = -0.1;
     xrGroup.scale.setScalar(1);
+    // VR 没有平面锚点，"眼前摆位"就是基准位姿。必须同步进 base ——
+    // applyBoardTransform() 以 base 为基准，不同步的话一按调整按钮，
+    // 棋盘会被拽回未初始化的世界原点（表现为"调整无效/棋盘消失"）。
+    xrState.base.pos.copy(BOARD_XR);
+    xrState.base.quat.copy(xrGroup.quaternion);
+    xrState.base.scale = 1;
+    resetAdjust();
+    xrState.adjust = false;
+    adjPanel.visible = false;
     xrState.placed = true;
   }
 });
@@ -1682,6 +1870,14 @@ if (new URLSearchParams(location.search).get('debug')) {
       scale: +xrGroup.scale.x.toFixed(4),
     }; },
     board: () => board.slice(),
+    sfx: () => SFX.info(),
+    sfxPlay: (n) => SFX.play(n),
+    hudUi: () => ({
+      visible: hudUi.visible,
+      onScene: hudUi.parent === scene,
+      btnWidth: adjustBtn.geometry.parameters.width,
+      targets: uiTargets.filter((u) => u.mesh.parent === hudUi).length,
+    }),
     stats: () => ({ score, merges, maxLv, over }),
     screenPos(idx) {
       // 瞄准核的视觉中心（不是格底），与玩家看到的点击目标一致
