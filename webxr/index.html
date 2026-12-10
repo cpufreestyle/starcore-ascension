@@ -6,6 +6,11 @@
 <meta name="theme-color" content="#070b16" />
 <meta name="description" content="星核升维 Star Core Ascension — 合成星核的 3D / VR 新作，全部 3D 资产由 Tripo API 生成。" />
 <title>星核升维 · 3D / WebXR 新作</title>
+<!-- PWA：Quest「添加到库」/ 桌面快捷方式的入口 -->
+<link rel="manifest" href="./manifest.json" />
+<meta name="mobile-web-app-capable" content="yes" />
+<link rel="icon" href="./icons/icon-192.png" />
+<link rel="apple-touch-icon" href="./icons/icon-192.png" />
 <style>
   html, body { margin: 0; height: 100%; background: #070b16; overflow: hidden;
     font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; color: #e6efff; }
@@ -1845,6 +1850,20 @@ const warmedTextures = (() => {
 })();
 
 reset();
+
+/* ---------- PWA 安装 / 冷启动 ---------- */
+// Service Worker 只在安全上下文注册（https / localhost）。注册失败不影响游戏
+// ——渐进增强（TapTap 非 https WebView 那次教训：SW 不可依赖，只作增益）。
+if ('serviceWorker' in navigator && (isSecureContext || ['localhost', '127.0.0.1'].includes(location.hostname))) {
+  navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => { /* 不支持、被禁或跨路径 404 */ });
+}
+// 从桌面/库冷启动自动进 VR：Horizon 把 PWA 启动计为用户手势，requestSession 可直接调用；
+// 不支持该行为的浏览器会 reject，这里静默回退到手动按钮，不产生死路。
+if (new URLSearchParams(location.search).get('autoxr') && navigator.xr && !renderer.xr.isPresenting) {
+  setTimeout(() => {
+    if (!renderer.xr.isPresenting) enterXR('immersive-vr').catch(() => toast('未能自动进入 VR · 请用下方按钮手动进入'));
+  }, 1500);
+}
 toast('点击相邻同级星核合成');
 
 // 自动化测试钩子：只有带 ?debug=1 时才暴露，正常游玩路径不受影响

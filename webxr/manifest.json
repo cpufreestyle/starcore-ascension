@@ -1,0 +1,20 @@
+{
+  "name": "星核升维 · Star Core Ascension",
+  "short_name": "星核升维",
+  "description": "合成星核的 3D / VR 新作：5×5 星核合成链、MR 桌面锚定、全部 3D 资产由 Tripo API 生成。",
+  "id": "com.cpufreestyle.starcore",
+  "start_url": "/webxr/index.html?launch=pwa&autoxr=1",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["window-placement", "minimal-ui"],
+  "orientation": "landscape",
+  "background_color": "#070b16",
+  "theme_color": "#070b16",
+  "lang": "zh-CN",
+  "icons": [
+    { "src": "/webxr/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/webxr/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/webxr/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "ovr_package_name": "com.cpufreestyle.starcore"
+}
