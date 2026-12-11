@@ -218,7 +218,7 @@ function buildXrButtons() {
           return d ? String(gl.getParameter(d.UNMASKED_RENDERER_WEBGL)).slice(0, 60) : null;
         } catch (e) { return null; }
       })();
-      const payload = { vr: !!hasVr, ar: !!hasAr, xr: !!navigator.xr, gpu, ua: navigator.userAgent.slice(0, 90) };
+      const payload = { vr: !!hasVr, ar: !!hasAr, xr: !!navigator.xr, gpu, ua: navigator.userAgent.slice(0, 90), dev: XR_DEVICE.tier, devGpu: XR_DEVICE.gpu };
       new Image().src = '/__xrprobe?t=' + Date.now() + '&d=' + encodeURIComponent(JSON.stringify(payload));
     }
     if (!hasVr && !hasAr) {
@@ -1675,12 +1675,35 @@ const XR_SHADOW_MAP = Math.max(256, Number(PERF_Q.get('xrs') ?? 512));
 
 const perfState = { level: 0, foveation: FFR, fsf: FSF, shadows: true, halo: 1, dust: true, particle: 1, targetRate: null };
 
+/* ---------- 设备画像：性能档基线按设备取，而非"XR 一律保守" ----------
+   PICO Space Pro（2026-12-02 发布，PICO OS 6）：单眼 3840×3552 Micro-OLED +
+   骁龙至尊空间计算处理器（Adreno 840）+ 16GB，官方应用形态明确覆盖
+   Web/WebXR/OpenXR。沿用 Quest 3（XR2 Gen2、单眼约 2K）的保守基线，
+   在它上面会过早降阴影、特效缩尺寸，4K 屏画质白丢。
+   判定优先级：GPU 串（Adreno 840 为该 SoC 独有）> UA 关键词。
+   PICO 4 Ultra 与 Quest 3 同为 Adreno 740，基线一致无需区分。
+   tier 会随探针原样回报 —— 真机上可直接核对判定是否准确。 */
+const XR_DEVICE = (() => {
+  let gpu = '';
+  try {
+    const c = document.createElement('canvas');
+    const gl = c.getContext('webgl2') || c.getContext('webgl');
+    const d = gl && gl.getExtension('WEBGL_debug_renderer_info');
+    if (d) gpu = String(gl.getParameter(d.UNMASKED_RENDERER_WEBGL) || '');
+  } catch (e) { /* debug renderer 被隐私策略挡住时退回 UA */ }
+  const ua = navigator.userAgent || '';
+  const spacePro = /Adreno 840|SM8850/i.test(gpu) || /Space Pro/i.test(ua);
+  const xr = /Quest|PICO/i.test(ua);
+  return { tier: spacePro ? 'pico-space-pro' : xr ? 'xr-mobile' : 'desktop', spacePro, gpu: gpu.slice(0, 60) };
+})();
+
 function applyXrQuality(level) {
   perfState.level = level;
-  const shadows = level < 2;                       // 阴影 pass 大约等于把场景再画一遍
-  const shadowMap = level === 0 ? 1024 : XR_SHADOW_MAP;
-  const halo = level === 0 ? 1 : (level === 1 ? 0.78 : 0.6);
-  const particle = level === 0 ? 1 : (level === 1 ? 0.6 : 0.35);
+  const hi = XR_DEVICE.spacePro;                 // 旗舰基线：阴影更大、特效更足、不砍到底
+  const shadows = level < (hi ? 3 : 2);          // Space Pro 不做"关阴影"极端档（GPU 有余量）
+  const shadowMap = level === 0 ? (hi ? 2048 : 1024) : XR_SHADOW_MAP;
+  const halo = level === 0 ? (hi ? 1.15 : 1) : (level === 1 ? 0.78 : 0.6);
+  const particle = level === 0 ? (hi ? 1.4 : 1) : (level === 1 ? 0.6 : 0.35);
 
   renderer.shadowMap.enabled = shadows;
   if (typeof key !== 'undefined' && key) {
@@ -1689,7 +1712,7 @@ function applyXrQuality(level) {
   }
   perfState.shadows = shadows;
   perfState.halo = halo;
-  perfState.dust = level < 1;
+  perfState.dust = level < (hi ? 2 : 1);
   perfState.particle = particle;
   if (typeof dust !== 'undefined') dust.visible = perfState.dust;
   // 光晕是大幅面加法混合片，25 颗核 ×2 层就是 50 个 overdraw 源，缩尺寸最划算
@@ -1700,7 +1723,7 @@ function applyXrQuality(level) {
     h.scale.setScalar(r * 5.4 * halo);
     c.scale.setScalar(r * 2.3 * halo);
   }
-  if (typeof stars !== 'undefined') stars.visible = xrState.mode !== 'ar' && level < 2;
+  if (typeof stars !== 'undefined') stars.visible = xrState.mode !== 'ar' && level < (hi ? 3 : 2);
   probeEvt('perf_level', { level, shadows, halo, particle });
 }
 
@@ -1713,7 +1736,7 @@ function perfWatch(t, budgetMs) {
   if (t - perfWindowStart < 1000) return;
   const avg = (t - perfWindowStart) / Math.max(perfWindowFrames, 1);
   if (avg > budgetMs) {
-    if (++perfStreak >= 2 && perfState.level < 2) {
+    if (++perfStreak >= 2 && perfState.level < (XR_DEVICE.spacePro ? 1 : 2)) {
       perfStreak = 0;
       applyXrQuality(perfState.level + 1);
     }
@@ -2007,6 +2030,7 @@ if (new URLSearchParams(location.search).get('debug')) {
     board: () => board.slice(),
     // Grab & Twist 纯数学直测口（单测与 Kotlin 镜像一致性核对用）
     gw: { snap: (a, b, off) => GW.snap(...a, ...b, off ?? xrState.off), delta: (s, a, b, o) => GW.delta(s, ...a, ...b, o) },
+    device: () => XR_DEVICE,
     gwActive: () => !!xrState.gw,
     // 手势接线的桌面全链路验证：模拟两手坐标走 snap→(帧循环 delta)→off→变换
     handSim(a, b) {

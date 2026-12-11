@@ -7,7 +7,7 @@
 　　　TRIPOTHON S1.5 Game Jam: Chapter Zero（TeamSpark，提交期 2027-01-01 → 01-31）
 
 仓库：`https://github.com/cpufreestyle/starcore-ascension`
-在线可玩：<https://3yjvevrl.qwenwork.host/>（QW Pages，**V12**，8 级星核高清重贴 + Quest 3 性能档）
+在线可玩：<https://3yjvevrl.qwenwork.host/>（QW Pages，**V17**，8 级星核高清重贴 + Grab & Twist 双手/裸手 + PWA 桌面图标 + 设备画像）
 　　　　　`https://cpufreestyle.github.io/starcore-ascension/webxr/`（GitHub Pages，国内网络常不通）
 
 ## 目录

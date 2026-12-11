@@ -144,7 +144,7 @@ function buildXrButtons() {
     mk('进入 VR', 'vr', hasVr);
     mk('进入 MR（透视）', 'ar', hasAr);
     if (new URLSearchParams(location.search).get('probe')) {
-      new Image().src = '../__xrprobe?t=' + Date.now() + '&d=' + encodeURIComponent(JSON.stringify({ vr: !!hasVr, ar: !!hasAr, ua: navigator.userAgent.slice(0, 90) }));
+      new Image().src = '../__xrprobe?t=' + Date.now() + '&d=' + encodeURIComponent(JSON.stringify({ vr: !!hasVr, ar: !!hasAr, ua: navigator.userAgent.slice(0, 90), dev: XR_DEVICE.tier, devGpu: XR_DEVICE.gpu }));
     }
     document.body.appendChild(bar);
   });
@@ -664,11 +664,27 @@ function xrRateApply(session) {
     } else perfState.targetRate = session.frameRate ?? null;
   } catch (e) { perfState.targetRate = session.frameRate ?? null; }
 }
+/* 设备画像（与 webxr/index.html 同源逻辑）：PICO Space Pro 单眼 4K +
+   Adreno 840，官方覆盖 Web/WebXR；按 Quest 保守基线会白丢特效密度。 */
+const XR_DEVICE = (() => {
+  let gpu = '';
+  try {
+    const c = document.createElement('canvas');
+    const gl = c.getContext('webgl2') || c.getContext('webgl');
+    const d = gl && gl.getExtension('WEBGL_debug_renderer_info');
+    if (d) gpu = String(gl.getParameter(d.UNMASKED_RENDERER_WEBGL) || '');
+  } catch (e) { /* 隐私策略挡住 debug renderer 时退回 UA */ }
+  const ua = navigator.userAgent || '';
+  const spacePro = /Adreno 840|SM8850/i.test(gpu) || /Space Pro/i.test(ua);
+  const xr = /Quest|PICO/i.test(ua);
+  return { tier: spacePro ? 'pico-space-pro' : xr ? 'xr-mobile' : 'desktop', spacePro, gpu: gpu.slice(0, 60) };
+})();
+
 function applyXrQuality(level) {
   perfState.level = level;
   // 糖果这边没有投影者，阴影 pass 早已整体关掉，可动的旋钮是粒子与注视点渲染
-  perfState.particle = level === 0 ? 1 : level === 1 ? 0.6 : 0.35;
-  perfState.foveation = level === 0 ? FFR : Math.min(1, FFR + level * 0.2);
+  perfState.particle = level === 0 ? (XR_DEVICE.spacePro ? 1.5 : 1) : level === 1 ? 0.6 : 0.35;
+  perfState.foveation = level === 0 ? (XR_DEVICE.spacePro ? Math.max(0, FFR - 0.2) : FFR) : Math.min(1, FFR + level * 0.2);
   fx.setParticle(perfState.particle);
   try { renderer.xr.setFoveation(perfState.foveation); } catch (e) { /* 运行时不支持就算了 */ }
   probeEvt('perf_level', { level, particle: perfState.particle, foveation: perfState.foveation });
@@ -680,7 +696,7 @@ function perfWatch(t, budgetMs) {
   perfWinFrames++;
   if (t - perfWinT0 < 1000) return;
   const avg = (t - perfWinT0) / Math.max(perfWinFrames, 1);   // 墙钟帧间隔，含 GPU 与合成，比 CPU 循环耗时诚实
-  if (avg > budgetMs && ++perfStreak >= 2 && perfState.level < 2) { perfStreak = 0; applyXrQuality(perfState.level + 1); }
+  if (avg > budgetMs && ++perfStreak >= 2 && perfState.level < (XR_DEVICE.spacePro ? 1 : 2)) { perfStreak = 0; applyXrQuality(perfState.level + 1); }
   else if (avg <= budgetMs) perfStreak = 0;
   perfWinT0 = t; perfWinFrames = 0;
 }
