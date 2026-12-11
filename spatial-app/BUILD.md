@@ -46,6 +46,38 @@ python3 .agents/skills/spatial-quality-review/scripts/check_spatial_code.py \
 - `registerSystem<T>()` 必须有配对的 `unregisterSystem<T>()`（规则 ECS-06）。
 - GLB 等资源要在 Gradle 里配 `noCompress`（规则 RES-09），否则加载失败。
 
+## 模拟器实测状态（2026-12-11 晚，推翻本文此前结论）
+
+**模拟器能起来，而且应用能跑**——此前"启动即 Vulkan FATAL、运行时画面只能等真机"
+的结论**不再成立**。本次实测（`pico-cli emulator start --avd BreathPlanet_AVD`）：
+
+| 项 | 结果 | 取证 |
+|---|---|---|
+| guest 启动 | ✅ `sys.boot_completed=1` | `adb shell getprop` |
+| 设备身份 | **`model:swan_arm64 / device:pico_spaceos_emulator_arm64`** —— 即 **PICO Space Pro（Project Swan）模拟器** | `adb devices -l` |
+| 真实进程 | `.../6.3/emulator/qemu/darwin-aarch64/PICO Emulator.app/Contents/MacOS/qemu-system-aarch64`（不在 `emulator/emulator`，早期轮询因此抓错对象） | `ps -axww` |
+| Spatial 容器 | ✅ `name=StarCoreStage, v=true, f=true, life=foreground, spatialApp=true, size(2560,1440,1280)` | logcat `ContainerManager_STATE` |
+| 应用存活 | ✅ 无 ANR、crash buffer 空、45 线程含 `RenderThread`/`hwuiTask0/1` | `dumpsys`/`/proc` |
+| Compose UI + 无障碍 | ✅ `pico-cli interact query` 读到 4 个语义控件：`重新开始`(Button) / `合成星核 · 升维` / `分数 0 · 最高 0` / 提示语 | `verification/emulator-interact-query.json` |
+| 交互动作 | ✅ `interact act --action-id 16` → `SUCCESS, execution:direct`；点完 UI 文本更新为"分数 0 / 新的一局…" | 同上 |
+| **空间画面** | ❌ `dumpsys gfxinfo` → **`Total frames rendered: 0`**（reset 后 4s 仍 0）；`capture screenshot --spatial` → `status -2` | 本机 |
+| `adb screencap` | 全黑 23KB（正常：Spatial 层不在 2D 屏；工具自身也提示 "regular screenshots can omit spatial app layers"） | 本机 |
+
+**结论修正**：卡点不是"模拟器跑不起来"，而是**空间合成器在本机 MoltenVK 上不出帧**
+（与本文下方 `performBindImageMemory` 句柄导入失败同源）。所以：
+
+- **可以现在本机验收的**：生命周期、容器/舞台创建、Compose UI、无障碍语义与动作、
+  引擎逻辑（分数/提示随交互变化）——这些正是 `verification-plan.json` 的一大半
+- **仍然必须真机的**：3D 场景画面、GLB 材质观感、平面锚定、`openStage` 切换
+
+另记一条版本差告警（不影响 UI/逻辑，但可能影响控制器动作回传）：
+
+```
+E/SPPackGlue: type check failed: ControllerActionResult has different sizeof p:[32] :e:[96]
+```
+来自 SDK 6.3.4（工程）× 模拟器 6.3.0 的 ABI 尺寸不一致，与 `project compat`
+"Target series 6.3 ✓" 判定并存 —— 说明 compat 只校系列号，不保证插件/运行时逐 ABI 匹配。
+
 ## 模拟器能验什么（官方文档更正）
 
 此前假设「模拟器没有真实场景理解，平面锚定必须真机验证」是**错误的**。
@@ -144,6 +176,10 @@ Metal ↔ Vulkan 外部内存句柄失败——这是 MoltenVK 在 Apple Silicon
 
 结论：换渲染后端需要绕开 pico-cli 直接起模拟器；直接起会缺 CLI 注入的运行时环境，
 实测启动后静默退出。因此本机短期无解，需以下之一：
+
+> **2026-12-11 晚更新**：本段"无解"仅指**空间合成画面**这一层。实际复测中模拟器已能
+> boot 完成并跑起应用（生命周期 / Compose UI / 无障碍语义与动作 / 引擎逻辑全部可本机验收），
+> 详见文首「模拟器实测状态」。当时的失败是启动竞态与抓错进程所致，不是稳定不可用。
 1. 真机（APK 是标准安卓包，`adb install` 即可）；
 2. Windows + NVIDIA（走原生 Vulkan，不经 Metal 互操作，官方支持该平台）；
 3. PICO 修复该互操作路径的模拟器版本。

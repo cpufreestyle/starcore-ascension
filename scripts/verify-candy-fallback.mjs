@@ -19,12 +19,21 @@ const browser = await chromium.launch({ channel: 'chrome' });
 const page = await browser.newPage({ viewport: { width: 900, height: 700 } });
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
-await page.goto(`${BASE}?debug=1&probe=1`, { waitUntil: 'load', timeout: 90000 });
-await page.waitForFunction(() => !!window.__candyDebug, null, { timeout: 60000 });
+// 静态托管（GitHub Pages）冷启动要拉 11 个 GLB，实测 ~30s，所以别等 load、钩子等待放宽到 150s。
+// 带 probe=1 时页面会向 ../__xrprobe 与 ../__xrev 发日志，静态站上必然 404——那是预期，不算失败。
+await page.goto(`${BASE}?debug=1&probe=1`, { waitUntil: 'domcontentloaded', timeout: 180000 });
+const hookReady = await page.waitForFunction(() => !!window.__candyDebug, null, { timeout: 150000 }).then(() => true).catch(() => false);
+if (!hookReady) { console.error('FAIL: 150s 内页面未就绪（资产没加载完或有 JS 早退）'); await browser.close(); process.exit(1); }
 
 let pass = 0, fail = 0;
 const ok = (c, m, d = '') => { c ? pass++ : fail++; console.log(`  ${c ? '✔' : '✘'} ${m}${d ? '  → ' + d : ''}`); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/* ---- 0. 按钮接线：点「进入 MR」必须真的请求 immersive-ar（曾经被写错成把 mode 传成标签） ---- */
+const wiring = await page.evaluate(() => [...document.querySelectorAll('button[data-xr-mode]')]
+  .map((b) => ({ text: b.textContent, mode: b.dataset.xrMode })));
+ok(wiring.some((b) => b.mode === 'ar' && /MR/.test(b.text)), 'MR 按钮的目标模式是 ar', JSON.stringify(wiring));
+ok(wiring.some((b) => b.mode === 'vr' && /VR/.test(b.text)), 'VR 按钮的目标模式是 vr', JSON.stringify(wiring));
 
 const st0 = await page.evaluate(() => window.__candyDebug.desync());
 ok(st0.bad === 0, '基线：桌面模式 mesh 与引擎一致', `desync=${st0.bad}`);
@@ -99,7 +108,9 @@ ok(r3.down.reach >= 0.42, '垂直低头时不贴在脚下', `reach=${r3.down.rea
 ok(r3.probes >= 3, '每次重放置都有 probe 记录', `count=${r3.probes}`);
 
 /* ---- 4. 没有异常被静默吞掉 ---- */
-ok(errors.length === 0, '页面无 JS 报错', errors.slice(0, 2).join(' | '));
+// probe 通道（../__xrev、../__xrprobe）在静态托管上必然 404，那是预期，不计入失败
+const realErrs = errors.filter((e) => !/Failed to load resource/i.test(e));
+ok(realErrs.length === 0, '页面无 JS 报错（不计 probe 通道 404）', realErrs.slice(0, 2).join(' | '));
 const noHtErr = errors.filter((e) => /requestHitTestSource|getHitTestResults/i.test(e));
 ok(noHtErr.length === 0, '没有 hit-test 相关异常', noHtErr.join(' | '));
 
