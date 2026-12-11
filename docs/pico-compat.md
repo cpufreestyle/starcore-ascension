@@ -108,3 +108,9 @@ node scripts/quest-acceptance.mjs --install         # 插上后一键验收，�
 
 **仍未被证明的**（模拟器给不了）：真实头显上 `immersive-ar` 能否建立、是否给 `hit-test`、是否给 `XRHand` 关节、真机帧率。
 模拟器只证明了「页面在 PICO 浏览器里能起来、能加载压缩资产、挂死的会话请求不会再把页面拖死」这条兜底逻辑本身。
+**追加结论：这台模拟器给不了浏览器沉浸式会话。**
+即使 `force-stop` 掉占位的 Unity XR 应用（`com.trae.christmasxr`），`requestSession` 仍在 **4ms 内返回 busy**
+（`There is already an active, immersive XRSession.`），因为系统侧 `com.pxr.scenarioprovider`（跑房间场景的常驻服务）占着唯一槽位。
+所以 AR 会话链路只能等真机；本页能证明的是「被拒时不再退档空转、而是立刻用人话说明原因」。
+黑屏观感的另一半也在此：`environmentBlendMode` 为 `opaque` 时把 `scene.background` 置空 = 纯黑，
+已改成只有 `alpha-blend` / `additive` 才置空。
