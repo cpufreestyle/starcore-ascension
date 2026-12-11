@@ -8,7 +8,7 @@
  *     清单必须与页面一致：升级资产时同时改 PRECACHE 的 ?v 并 bump CACHE。
  *   - 跨版本：activate 删除非当前版本的缓存，避免存储翻倍。
  */
-const CACHE = 'starcore-pwa-v2';   // v2：加入糖果 MR 预缓存 + 导航按路径各自缓存
+const CACHE = 'starcore-pwa-v3';   // v3：加入 webxr/candy-device.js 预缓存（改清单必须同时 bump，否则离线装不到新文件）
 const ASSET_V = 10; // 与 webxr/index.html 的 ASSET_V 保持一致
 /* 站点根从 worker 自身位置推导：仓库站点是 '/'，GitHub 项目页是 '/candy-match3-mr/'。
    写死绝对路径会在项目页下整份预缓存错位——离线首开时表现为「断网进不去」，很难归因。 */
@@ -56,6 +56,7 @@ const PRECACHE = [
   U('/webxr/candy-engine.js'),
   U('/webxr/candy-fx.js'),
   U('/webxr/candy-hand.js'),
+  U('/webxr/candy-device.js'),
   CV('design/candy.shared.json'),   // 同上：candy.html 用 ?v=ASSET_V 请求
   ...['candy-red', 'candy-blue', 'candy-green', 'candy-yellow', 'candy-purple', 'candy-orange',
       'candy-special-striped-h', 'candy-special-striped-v', 'candy-special-wrapped',

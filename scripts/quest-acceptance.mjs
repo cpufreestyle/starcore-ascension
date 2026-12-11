@@ -11,6 +11,7 @@
 import { spawnSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { detectPlatform, pickBrowser } from '../webxr/candy-device.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const arg = (k, d) => { const a = process.argv.find((x) => x.startsWith(`--${k}=`)); return a ? a.split('=').slice(1).join('=') : d; };
@@ -58,7 +59,11 @@ export function judge(events, opts = {}) {
     add('捏合换糖走通', !!last('pinch_swap'), last('pinch_swap') ? JSON.stringify(last('pinch_swap').data) : '没抓到 pinch_swap', '需要你亲手捏一次');
   } else add('手势 tracking', null, '没有 hands_status 上报', '进 MR 后每 2s 一条');
   const placed = last('board_placed');
-  add('hit-test 放置锚定', !!placed, placed ? 'board_placed 已上报' : '没放置过（没命中蓝环/没扣扳机）');
+  add('棋盘成功放置', !!placed, placed ? `方式=${placed.data?.method || 'reticle?'}` : '没放置过（没命中蓝环/没扣扳机）',
+    'viewer-offset 是没给 hit-test 时的兜底，同样算放置成功');
+  const ss = last('session_start');
+  add('会话特性谈判结果', !!ss, ss ? `placement=${ss.data?.placement} features=${Array.isArray(ss.data?.features) ? ss.data.features.join('/') : ss.data?.features}` : '没抓到 session_start', 'ladderDepth>0 说明退过档');
+  add('设备机型识别', !!dev.device, `device=${dev.device || '?'}`, '仅标签，功能不看它');
   return rows;
 }
 
@@ -88,17 +93,18 @@ if (has('selftest-capture')) {
   const { server, events } = startCapture(CP);
   await new Promise((r) => setTimeout(r, 1500));
   const fire = (n, d) => spawnSync('curl', ['-s', '-o', '/dev/null', '-m', '5', `http://127.0.0.1:${CP}/__xrev?n=${n}&d=${encodeURIComponent(JSON.stringify(d))}`]);
-  fire('device_info', { ua: 'QuestBrowser/13.0', ar: true, glbMB: 4.63, assetSrc: 'web' });
+  fire('device_info', { ua: 'PicoBrowser/1.2.0', ar: true, glbMB: 4.63, assetSrc: 'web', device: 'pico' });
   fire('perf', { xr: 'ar', fps: 88, worstFrameMs: 11, tris: 54738, calls: 67, level: 0 });
   fire('hands_status', { sources: 2, handSources: 2, joints: [25, 25], pinch: [0.8] });
   fire('pinch_swap', { a: { r: 1, c: 1 }, b: { r: 1, c: 2 } });
-  fire('board_placed', {});   // 全绿样本要包含放置事件，否则这条会正确报 FAIL
+  fire('session_start', { mode: 'ar', placement: 'viewer-offset', features: ['local-floor'], ladderDepth: 1 });
+  fire('board_placed', { method: 'viewer-offset' });   // 全绿样本要包含放置事件，否则这条会正确报 FAIL
   await new Promise((r) => setTimeout(r, 800));
   server.kill();
   console.log(`解析到 ${events.length} 条事件：${events.map((e) => e.name).join(', ')}`);
   const rows = judge(events);
   console.log(table(rows));
-  const okAll = events.length === 5 && !rows.some((r) => r.verdict === 'FAIL');
+  const okAll = events.length === 6 && !rows.some((r) => r.verdict === 'FAIL');
   console.log(okAll ? '\n采集+判分链路自测 PASS' : '\n采集+判分链路自测 FAIL');
   process.exit(okAll ? 0 : 1);
 }
@@ -109,8 +115,9 @@ if (!SIM) {
   if (!devs.length) { console.error('没有已授权设备。插上 Quest（或在头显里开无线调试后 adb connect <ip>:<port>），再跑本脚本。'); process.exit(1); }
   const serial = devs[0].split('\t')[0];
   const props = run(['-s', serial, 'shell', 'getprop ro.product.model; getprop ro.product.manufacturer']).stdout.replace(/\r/g, '');
-  const isQuest = /quest|oculus|meta/i.test(props);
-  console.log(`设备 ${serial}｜${props.split('\n').filter(Boolean).join(' / ')}${isQuest ? '' : '  ⚠ 不是 Quest，结论不能当作头显达标'}`);
+  const fam = detectPlatform({ ua: props, gpu: '' }).family;
+  const headset = ['quest', 'pico', 'wolvic', 'android-xr'].includes(fam);
+  console.log(`设备 ${serial}｜${props.split('\n').filter(Boolean).join(' / ')}｜${fam}${headset ? '' : '  ⚠ 不像头显，结论不能当作 XR 达标'}`);
   const cap = startCapture();
   const events = cap.events;
   server = cap.server;
@@ -124,7 +131,12 @@ if (!SIM) {
     }
   }
   run(['reverse', `tcp:${PORT}`, `tcp:${PORT}`]);
-  run(['shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', `http://localhost:${PORT}/${PAGE}?${PARAMS}`, 'com.oculus.browser']);
+  const installed = run(['shell', 'pm', 'list', 'packages']).stdout.split('\n').map((l) => l.replace('package:', '').trim());
+  const browser = arg('browser', '') || pickBrowser(fam, installed);
+  const startArgs = ['shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', `http://localhost:${PORT}/${PAGE}?${PARAMS}`];
+  if (browser) startArgs.push(browser);
+  run(startArgs);
+  console.log(`拉起 ${browser || '系统默认浏览器'}`);
   console.log(`已拉起 ${PAGE}?${PARAMS}，采集 ${SECONDS}s（Ctrl-C 提前结束）…`);
   await new Promise((res) => setTimeout(res, SECONDS * 1000));
   server.kill();
@@ -138,17 +150,17 @@ if (!SIM) {
 } else {
   // 自测：喂两组合成事件（一好一坏），证明判分链路本身可信
   const good = [
-    { name: 'device_info', data: { ua: 'QuestBrowser/13.0', ar: true, vr: true, glbMB: 4.63, assetSrc: 'web' } },
-    { name: 'session_start', data: { mode: 'ar' } },
-    { name: 'board_placed', data: {} },
+    { name: 'device_info', data: { ua: 'QuestBrowser/13.0', ar: true, vr: true, glbMB: 4.63, assetSrc: 'web', device: 'quest' } },
+    { name: 'session_start', data: { mode: 'ar', placement: 'hit-test', features: ['local-floor', 'hit-test', 'hand-tracking'], ladderDepth: 0 } },
+    { name: 'board_placed', data: { method: 'reticle' } },
     { name: 'perf', data: { xr: 'ar', fps: 88, worstFrameMs: 11.4, tris: 54738, calls: 67, level: 0 } },
     { name: 'perf', data: { xr: 'ar', fps: 90, worstFrameMs: 10.8, tris: 54738, calls: 67, level: 0 } },
     { name: 'hands_status', data: { sources: 2, handSources: 2, joints: [25, 25], pinch: [0, 0.8] } },
     { name: 'pinch_swap', data: { a: { r: 2, c: 5 }, b: { r: 2, c: 6 } } },
   ];
   const bad = [
-    { name: 'device_info', data: { ua: 'QuestBrowser/13.0', ar: true, glbMB: 12.98, assetSrc: 'export' } },
-    { name: 'session_start', data: { mode: 'ar' } },
+    { name: 'device_info', data: { ua: 'PicoBrowser/1.2.0', ar: true, glbMB: 12.98, assetSrc: 'export', device: 'pico' } },
+    { name: 'session_start', data: { mode: 'ar', placement: 'viewer-offset', features: ['local-floor', 'dom-overlay'], ladderDepth: 0 } },
     { name: 'perf', data: { xr: 'ar', fps: 41, worstFrameMs: 27.6, tris: 54738, calls: 67, level: 2 } },
     { name: 'perf', data: { xr: 'ar', fps: 44, worstFrameMs: 25.1, tris: 54738, calls: 67, level: 2 } },
     { name: 'hands_status', data: { sources: 0, handSources: 0, joints: [], pinch: [] } },
@@ -158,7 +170,7 @@ if (!SIM) {
   const g = judge(good), b = judge(bad);
   const failG = g.filter((r) => r.verdict === 'FAIL').map((r) => r.item);
   const failB = b.filter((r) => r.verdict === 'FAIL').map((r) => r.item);
-  const expectB = ['加载的是压缩资产', 'XR 内帧率达到目标', '手势关节真的给到了', '捏合换糖走通', 'hit-test 放置锚定'];
+  const expectB = ['加载的是压缩资产', 'XR 内帧率达到目标', '手势关节真的给到了', '捏合换糖走通', '棋盘成功放置'];
   const missing = expectB.filter((x) => !failB.includes(x));
   console.log(`\n判分自检：正常样本 FAIL=${failG.length}（应为 0）｜异常样本 FAIL=${failB.length}/${expectB.length}`);
   if (failG.length) console.log('  正常样本里不该失败的：' + failG.join(', '));

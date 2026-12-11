@@ -24,7 +24,7 @@ design/              starcore.shared.json —— 星核数值真源；candy.shar
 assets/              Tripo 生成的 8 级星核 GLB（export/ 为稳定命名导出包，均为高清重贴版）
 scripts/tripo/       Tripo API 资产管线（熔断、断点续跑、积分台账）
 manifests/           资产生成配方（v1 失败版与 v2 定稿版都保留，作迭代证据）
-docs/                mr-interaction-spec.md、quest3-deploy.md、candy-vr-plan.md（糖果 MR 预研，含 Jolly Match 3 MR 对标拆解）
+docs/                mr-interaction-spec.md、quest3-deploy.md、pico-compat.md（多头显兼容）、candy-vr-plan.md（糖果 MR 预研，含 Jolly Match 3 MR 对标拆解）
 reference/           源侧视觉基线截图 6 张（加载/就绪/选中/合成特效/窄屏/结束）
 preview/             资产链式验收与 A/B 截图
 ```
@@ -166,7 +166,11 @@ admission-report.json      ← score_admission ✓ 97.89
 - **借到 PICO 真机**并开 USB 调试；戴上头显跑一次 `?probe=1`，我才能定性「点星核点不动」到底是 select 没触发还是射线打偏
 - Discord 账号手机验证（非参赛必需，已暂缓）
 
-## Quest 优化（糖果 MR）
+## Quest / PICO 优化（糖果 MR）
 
 `assets/web/` 是压缩后的糖果 GLB（13.0 MB → 4.63 MB，几何与面数逐颗未动），页面优先加载它、拿不到回落 `assets/export/`。
 部署与实测口径见 `docs/quest3-deploy.md`；一条命令：`node scripts/deploy-quest.mjs`。
+
+同一份页面**同时兼容 Quest 与 PICO**（含 2026-12-02 发布的 PICO Space Pro / PICO OS 6）：能力靠运行时谈判而非认机型，
+拿不到 hit-test 会自动把棋盘摆到视线前方，没手柄时眼动+捏合也能点选换糖。
+依据与验证见 `docs/pico-compat.md`；回归：`node scripts/verify-candy-device.mjs`（52 断言）、`node scripts/verify-candy-fallback.mjs`（16 断言）。

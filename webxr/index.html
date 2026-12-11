@@ -144,8 +144,17 @@ async function enterXR(mode) {
     scene.background = null;                     // 透视下不能有黑底
     hudPanel.position.set(0, 0.85, 0);           // 相对棋盘顶部，而非固定世界高度 1.9
     xrGroup.visible = false;                     // 等 hit-test 命中桌面再摆出来
-    xrState.viewerSpace = await session.requestReferenceSpace('viewer');
-    xrState.hitTestSource = await session.requestHitTestSource({ space: xrState.viewerSpace });
+    // 这两处必须可失败：PICO 等运行时给 immersive-ar 但不一定给 hit-test / viewer 空间。
+    // 旧写法一抛错，下面的 end 监听与 initiateRoomCapture 都不再注册，会话就停在
+    // 「棋盘已隐藏、无退出回调」的死状态（Quest 上恰好都有，所以一直没暴露）。
+    xrState.viewerSpace = await session.requestReferenceSpace('viewer').catch((e) => {
+      probeEvt('viewer_space_fail', { msg: String(e?.message || e).slice(0, 80) }); return null;
+    });
+    xrState.hitTestSource = (xrState.viewerSpace && typeof session.requestHitTestSource === 'function')
+      ? await session.requestHitTestSource({ space: xrState.viewerSpace }).catch(() => null)
+      : null;
+    xrState.fallbackPlace = xrState.mode === 'ar' && !xrState.hitTestSource;
+    if (xrState.fallbackPlace) probeEvt('ar_no_hit_test', { fallback: 'viewer-offset' });
     // Meta Quest Browser 的 plane-detection 需要先发起 room capture 才会有数据，
     // 其它运行时没有这个 API，所以只在存在时调用并忽略失败。
     if (typeof session.initiateRoomCapture === 'function') {
@@ -155,7 +164,7 @@ async function enterXR(mode) {
   session.addEventListener('end', () => {
     SFX.play('exit');
     xrState.mode = null; xrState.placed = false;
-    xrState.hitTestSource = null; xrState.anchor = null;
+    xrState.hitTestSource = null; xrState.anchor = null; xrState.fallbackPlace = false;
     // 退出会话时清掉调整态与面板，否则下次进入会带着上次的偏移和可见性
     xrState.adjust = false; xrState.dragging = false;
     if (xrState.hands) { xrState.hands[0] = false; xrState.hands[1] = false; }
@@ -1825,6 +1834,26 @@ renderer.setAnimationLoop((t) => {
   if (renderer.xr.isPresenting && xrState.mode === 'ar') {
     const frame = renderer.xr.getFrame?.();
     const refSpace = renderer.xr.getReferenceSpace();
+    // 没有 hit-test 的运行时：把棋盘摆到「面前一张桌子」的高度，至少能玩，不是黑屏
+    if (frame && xrState.fallbackPlace && !xrState.placed) {
+      const rs0 = renderer.xr.getReferenceSpace();
+      const vp0 = rs0 && frame.getViewerPose(rs0);
+      if (vp0) {
+        const m0 = new THREE.Matrix4().fromArray(vp0.transform.matrix);
+        const e0 = new THREE.Vector3().setFromMatrixPosition(m0);
+        const d0 = new THREE.Vector3(0, 0, -1).transformDirection(m0);
+        const hl = Math.hypot(d0.x, d0.z) || 1;
+        xrGroup.position.set(e0.x + (d0.x / hl) * 0.9, Math.max(0.05, e0.y - 0.62), e0.z + (d0.z / hl) * 0.9);
+        xrGroup.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), new THREE.Vector3(-d0.x / hl, 0, -d0.z / hl));
+        xrGroup.scale.setScalar(AR_SCALE);
+        xrState.base.pos.copy(xrGroup.position);
+        xrState.base.quat.copy(xrGroup.quaternion);
+        xrState.base.scale = AR_SCALE;
+        xrGroup.visible = true; hudPanel.visible = true;
+        xrState.placed = true; xrState.fallbackPlace = false;
+        probeEvt('placed', { x: +xrGroup.position.x.toFixed(3), y: +xrGroup.position.y.toFixed(3), z: +xrGroup.position.z.toFixed(3), via: 'viewer-offset' });
+      }
+    }
     if (frame && xrState.hitTestSource && !xrState.placed) {
       const hits = frame.getHitTestResults(xrState.hitTestSource);
       if (hits.length) {

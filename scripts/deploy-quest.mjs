@@ -1,4 +1,4 @@
-// 一键部署糖果 MR 到 Quest：起站点 → adb reverse → 拉起头显浏览器 → 实时打印真机 probe 日志。
+// 一键部署糖果 MR 到 XR 头显（Quest / PICO 通用）：起站点 → adb reverse → 拉起该设备的浏览器 → 实时打印真机 probe 日志。
 //
 // 为什么走 adb reverse 而不是局域网 IP：WebXR 需要安全上下文，http://192.168.x.x 不是安全上下文，
 // navigator.xr 直接是 undefined；而经 adb reverse 的 http://localhost 是例外，免证书、不依赖外网。
@@ -10,9 +10,11 @@
 //   node scripts/deploy-quest.mjs --no-browser    # 只映射端口，浏览器自己在头显里开
 //   node scripts/deploy-quest.mjs --shortcuts=install    # 顺带装两个桌面图标（在线版 / 本地版）
 //   node scripts/deploy-quest.mjs --shortcuts=uninstall  # 卸载它们
+//   node scripts/deploy-quest.mjs --browser=com.pvr.browser   # 指定浏览器包（默认按设备自动挑）
 import { spawnSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { detectPlatform, pickBrowser, browserCandidates } from '../webxr/candy-device.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const arg = (k, d) => { const a = process.argv.find((x) => x.startsWith(`--${k}=`)); return a ? a.split('=').slice(1).join('=') : d; };
@@ -35,7 +37,14 @@ if (!devs.length) {
     http://<本机IP>:${PORT}/${PAGE}?${PARAMS}（这是退路，adb reverse 仍是首选）`);
   process.exit(1);
 }
-console.log('设备：' + devs[0].split('\t')[0]);
+const SERIAL = devs[0].split('\t')[0];
+const props = run(['-s', SERIAL, 'shell', 'getprop ro.product.model; getprop ro.product.manufacturer; getprop ro.product.brand']).stdout.replace(/\r/g, '');
+const family = detectPlatform({ ua: props, gpu: '' }).family;
+const installed = run(['-s', SERIAL, 'shell', 'pm', 'list', 'packages']).stdout.split('\n').map((l) => l.replace('package:', '').trim());
+const FORCE_BROWSER = arg('browser', '');
+const BROWSER = FORCE_BROWSER || pickBrowser(family, installed);
+console.log(`设备：${SERIAL}｜${props.split('\n').filter(Boolean).join(' / ')}｜识别为 ${family}${family === 'unknown' ? '（按已装浏览器兜底）' : ''}`);
+if (!BROWSER) console.log('  ⚠ 没装已知 XR 浏览器（候选：' + browserCandidates(family).join(', ') + '）→ 只映射端口，请在头显里手输地址');
 
 // 站点服务（没起就起一个）
 const probing = spawnSync('curl', ['-s', '-o', '/dev/null', '-m', '3', `http://127.0.0.1:${PORT}/design/candy.shared.json`], { encoding: 'utf8' });
@@ -79,10 +88,13 @@ if (SHORTCUTS) {
 
 const url = `http://localhost:${PORT}/${PAGE}?${PARAMS}`;
 if (!NO_BROWSER) {
-  const r = run(['shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', url, 'com.oculus.browser']);
+  const args = ['shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', url];
+  if (BROWSER) args.push(BROWSER); else args.push('--activity-fit');   // 交给系统默认浏览器
+  const r = run(args);
   const out = (r.stdout + r.stderr).trim();
-  console.log('拉起浏览器：' + (out || 'no output'));
+  console.log(`拉起浏览器（${BROWSER || '系统默认'}）：` + (/Error/.test(out) ? out.split('\n').pop() : 'ok'));
 }
 console.log('\n地址（头显 Browser 也可手输）：' + url);
 console.log('进 MR 后每 2 秒会打一条 perf / hands_status。Ctrl-C 结束。');
+console.log('注：PICO 若不给 hit-test，页面会自动把棋盘摆到面前（session_start 事件里 placement=viewer-offset）。');
 if (server) { const stop = () => { server.kill(); process.exit(0); }; process.on('SIGINT', stop); process.on('SIGTERM', stop); }

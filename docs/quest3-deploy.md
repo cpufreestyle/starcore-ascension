@@ -279,3 +279,12 @@ node scripts/quest-acceptance.mjs --selftest-capture    # 采集：真起服务�
 
 没有 USB 线也行：头显「设置 → 开发者选项 → 无线调试」打开后 `adb pair <ip>:<配对端口>` 再 `adb connect <ip>:<端口>`，
 本脚本一样能跑（它只依赖 adb 序列号）。
+## PICO / PICO Space Pro
+
+同一套页面按能力谈判适配 PICO，详见 `docs/pico-compat.md`。要点：
+
+- `deploy-quest.mjs` / `quest-acceptance.mjs` 已改为多头显：按 `getprop` 认机型、按 `pm list packages` 挑浏览器包名
+  （PICO 是 `com.pvr.browser`），也可 `--browser=` 指定。
+- PICO 型运行时若不给 `hit-test`，MR 棋盘会自动摆在视线前方（`session_start` 里 `placement=viewer-offset`），
+  不再是旧版的「会话起来了但棋盘隐藏」死状态。
+- 桌面快捷方式 APK 用 `ACTION_VIEW` 交给系统默认浏览器，Quest / PICO 共用同一份。
