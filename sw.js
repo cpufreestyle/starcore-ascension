@@ -8,7 +8,7 @@
  *     清单必须与页面一致：升级资产时同时改 PRECACHE 的 ?v 并 bump CACHE。
  *   - 跨版本：activate 删除非当前版本的缓存，避免存储翻倍。
  */
-const CACHE = 'starcore-pwa-v3';   // v3：加入 webxr/candy-device.js 预缓存（改清单必须同时 bump，否则离线装不到新文件）
+const CACHE = 'starcore-pwa-v4';   // v3：加入 webxr/candy-device.js 预缓存（改清单必须同时 bump，否则离线装不到新文件）
 const ASSET_V = 10; // 与 webxr/index.html 的 ASSET_V 保持一致
 /* 站点根从 worker 自身位置推导：仓库站点是 '/'，GitHub 项目页是 '/candy-match3-mr/'。
    写死绝对路径会在项目页下整份预缓存错位——离线首开时表现为「断网进不去」，很难归因。 */
@@ -98,21 +98,31 @@ self.addEventListener('fetch', (e) => {
           caches.open(CACHE).then((c) => c.put(navKey, copy));
           return res;
         })
-        .catch(() => caches.match(navKey).then((hit) => hit || caches.match(U('webxr/index.html'))))
+        .catch(() => race(caches.match(navKey), 2500).then((hit) => hit || race(caches.match(U('webxr/index.html')), 2500)))
     );
     return;
   }
+  // PICO 浏览器（Chromium 138 / WebLayer）实测：force-stop 之后旧进程写入的缓存条目，
+  // 读体可能永不 resolve——命中一旦挂住整页就卡死。所以命中必须限时，超时即退回网络。
   e.respondWith(
-    caches.match(req).then(
+    race(caches.match(req), 2500).then(
       (hit) =>
         hit ||
-        fetch(req).then((res) => {
-          if (res.ok) {
+        race(fetch(req), 12000).then((res) => {
+          if (res && res.ok) {
             const copy = res.clone();
-            caches.open(CACHE).then((c) => c.put(req, copy));
+            caches.open(CACHE).then((c) => c.put(req, copy).catch(() => {}));
           }
           return res;
         })
     )
   );
 });
+
+/** 给 Cache/Network 操作套一个上限：宁可多走一次网络，也不要永远不返回 */
+function race(p, ms) {
+  return Promise.race([
+    Promise.resolve(p).catch(() => null),
+    new Promise((res) => setTimeout(() => res(null), ms)),
+  ]);
+}

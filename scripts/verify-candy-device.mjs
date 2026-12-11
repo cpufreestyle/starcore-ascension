@@ -3,7 +3,8 @@
 // 覆盖三种真实差异：Quest（特性齐全）/ PICO 型（AR 有但不给 hit-test）/ 老设备（连 local-floor 都不给）。
 import assert from 'node:assert/strict';
 import {
-  detectPlatform, browserCandidates, pickBrowser, sessionLadder, grantedFeatures,
+  detectPlatform, browserCandidates, pickBrowser, sessionLadder, grantedFeatures, UA_TRAP,
+  classifySessionError, ladderShouldContinue, sessionErrorHint, withTimeout,
   featureProbe, referenceSpaceFor, placementPlan, viewerOffsetPlacement, inputPlan, perfPolicy,
 } from '../webxr/candy-device.js';
 
@@ -31,11 +32,33 @@ eq(detectPlatform({ ua: UA.phone }).family, 'android', '手机判 android（SM-S
 eq(detectPlatform({ ua: UA.phone }).xrHeadset, false, '手机不算头显');
 ok(detectPlatform({ ua: '完全未知的 UA 串', gpu: 'Adreno 840' }).xrHeadset === false,
   'GPU 里出现传闻芯片名也不当机型证据（仅标签，功能不据此开关）');
-ok(browserCandidates('pico').includes('com.pvr.browser'), 'PICO 候选含 com.pvr.browser');
+ok(browserCandidates('pico').includes('com.picoxr.browser'), 'PICO 候选含 OS6 真实包名 com.picoxr.browser');
+ok(browserCandidates('pico').includes('com.pvr.browser'), 'PICO 候选仍含 OS5 老包名');
+eq(browserCandidates('pico')[0], 'com.picoxr.browser', 'OS 6 包名优先（模拟器实测）');
 eq(pickBrowser('pico', ['com.android.chrome', 'com.pvr.browser']), 'com.pvr.browser', '已装列表里挑到 PICO 浏览器');
 eq(pickBrowser('quest', ['com.oculus.browser']), 'com.oculus.browser', 'Quest 包名解析');
 eq(pickBrowser('pico', ['com.oculus.browser']), 'com.oculus.browser', '跨厂商兜底：只有别的浏览器时仍返回可用项');
 eq(pickBrowser('pico', ['com.other.app']), null, '一个浏览器都没装 → null（调用方报错，不乱拉）');
+
+/* ---------- 1b. PICO 的真实 UA 陷阱与会话错误分类 ---------- */
+const PICO_UA = 'Mozilla/5.0 (X11; Linux x86_64; swan OS6.3.0 like Quest) AppleWebKit/537.36 (KHTML, like Gecko) PicoBrowser/5.0.0 Chrome/138.0.7204.55 VR Safari/537.36 OculusBrowser/7.0';
+console.log('\n【PICO UA 陷阱与错误分类】');
+ok(UA_TRAP.test(PICO_UA), '识别出「UA 里带 like Quest / OculusBrowser」这类坑');
+eq(detectPlatform({ ua: PICO_UA }).family, 'pico', '带 Quest 字样的 PICO UA 仍判为 pico（顺序优先）');
+const BUSY = new Error("Failed to execute 'requestSession' on 'XRSystem': There is already an active, immersive XRSession.");
+eq(classifySessionError(BUSY), 'busy', '模拟器实测的 busy 错误分类正确');
+eq(ladderShouldContinue('busy'), false, 'busy 不再徒劳退档重试');
+eq(ladderShouldContinue('feature'), true, 'feature 类失败继续退档');
+eq(classifySessionError(new Error('snapshot is not supported')), 'feature', '特性类失败识别');
+eq(classifySessionError(new Error('The request is not allowed by the user agent')), 'denied', '授权类失败识别');
+try { await withTimeout(new Promise(() => {}), 25, 'requestSession'); }
+catch (e) { eq(classifySessionError(e), 'timeout', '挂死归类为 timeout（不是当成特性问题）'); }
+ok(ladderShouldContinue('timeout'), 'timeout 允许再试一档，但由页面总预算兜住');
+ok(sessionErrorHint('timeout').includes('授权框'), 'timeout 给出可操作的提示');
+ok(sessionErrorHint('busy').includes('其它沉浸式'), 'busy 给出人话提示');
+try { await withTimeout(new Promise(() => {}), 30, 'requestSession'); ok(false, '超时应当抛出'); }
+catch (e) { ok(e.timeout === true && /requestSession/.test(e.message), '挂死的 requestSession 会被超时兜住', e.message); }
+eq(await withTimeout(Promise.resolve('ok'), 300), 'ok', '正常完成的 promise 不受超时影响');
 
 /* ---------- 2. 假运行时：会话特性谈判 ---------- */
 function fakeXR({ supports, grantOptional, exposeEnabled = true, allowDom = true }) {

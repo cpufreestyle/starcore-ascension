@@ -52,11 +52,29 @@ import { createHandController, pinchStrength } from './candy-hand.js';
 import {
   detectPlatform, sessionLadder, grantedFeatures, featureProbe, referenceSpaceFor,
   placementPlan, viewerOffsetPlacement, inputPlan, perfPolicy,
+  classifySessionError, ladderShouldContinue, sessionErrorHint, withTimeout,
 } from './candy-device.js';
 
 /* 数值真源：design/candy.shared.json —— 规则引擎也读它 */
 const ASSET_V = 1;   // 改了 assets/web 里的 GLB 就 +1，并同步 sw.js 的 CANDY_ASSET_V
-const SHARED = await (await fetch(`../design/candy.shared.json?v=${ASSET_V}`)).json();
+/* 数值真源。加超时重试：PICO/Quest 上 service worker 命中偶尔会「永不返回」
+   （模拟器实测：force-stop 后旧缓存条目卡住 shared.json，页面停在 0/11）。
+   同一 URL 重试两次（先绕过 HTTP 缓存，再打散缓存键），拿到的仍是真源本身，不内嵌副本。 */
+async function fetchShared() {
+  const u = `../design/candy.shared.json?v=${ASSET_V}`;
+  const tries = [[u, { cache: 'default' }], [u, { cache: 'reload' }], [u + `&fresh=${Date.now()}`, { cache: 'reload' }]];
+  let lastErr;
+  for (const [url, opt] of tries) {
+    try {
+      const res = await withTimeout(fetch(url, opt), 6000, 'shared.json');
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return await res.json();
+    } catch (e) { lastErr = e; probeBoot('shared_retry', { msg: String(e?.message || e).slice(0, 90) }); }
+  }
+  throw lastErr;
+}
+function probeBoot(n, d) { try { if (new URLSearchParams(location.search).get('probe')) new Image().src = '../__xrev?n=' + n + '&d=' + encodeURIComponent(JSON.stringify(d)); } catch (e) {} }
+const SHARED = await fetchShared();
 const B = SHARED.board;
 const GRID = B.size, CELL = B.cellMeters;      // 8 × 0.15m
 const game = new CandyGame(SHARED, Date.now() % 1e9);
@@ -126,14 +144,27 @@ async function enterXR(mode) {
   // 特性梯：谈得下来就用，谈不下来退一档。PICO 这类「有 immersive-ar 但不给 hit-test」的运行时
   // 在旧写法下会先 setSession 成功、随后 requestHitTestSource 抛错——棋盘已被隐藏，人就困在全透里看不到东西。
   const ladder = sessionLadder(mode, { domOverlayRoot: document.body });
-  let session = null, depth = -1, lastErr = null;
+  const RUNG_MS = 9000, BUDGET_MS = 20000;   // PICO 模拟器实测会「不 resolve 也不 reject」，必须计时
+  let session = null, depth = -1, lastErr = null, stopHint = '';
+  const t0 = performance.now(), fails = [];
   for (let i = 0; i < ladder.length; i++) {
+    let e = null;
     try {
-      session = await navigator.xr.requestSession(mode === 'ar' ? 'immersive-ar' : 'immersive-vr', ladder[i]);
+      session = await withTimeout(
+        navigator.xr.requestSession(mode === 'ar' ? 'immersive-ar' : 'immersive-vr', ladder[i]), RUNG_MS, 'requestSession');
       depth = i; break;
-    } catch (e) { lastErr = e; }
+    } catch (err) { e = err; }
+    const kind = classifySessionError(e), msg = String(e?.message || e).slice(0, 110);
+    fails.push({ rung: i, kind, msg }); lastErr = e; stopHint = sessionErrorHint(kind);
+    probeEvt('ladder_try', { rung: i, kind, msg, elapsed: Math.round(performance.now() - t0) });
+    if (!ladderShouldContinue(kind)) break;                                  // busy/denied 退档没用
+    if (performance.now() - t0 > BUDGET_MS) { stopHint = stopHint || '浏览器响应超时'; break; }
   }
-  if (!session) { probeEvt('session_fail', { mode, msg: String(lastErr?.message || lastErr).slice(0, 120) }); toast('进入失败：' + lastErr?.message); return; }
+  if (!session) {
+    probeEvt('session_fail', { mode, msg: String(lastErr?.message || lastErr).slice(0, 120), tries: fails.length });
+    toast('进入失败：' + (stopHint || (lastErr && lastErr.message) || '未知原因'));
+    return;
+  }
   const g = grantedFeatures(session);
   xrState.placement = placementPlan({
     hitTest: FORCE_NO_HIT ? false : featureProbe(session, 'hit-test'),

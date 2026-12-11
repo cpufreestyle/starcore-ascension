@@ -14,11 +14,18 @@
 export const BROWSER_PACKAGES = [
   { family: 'quest', pkg: 'com.oculus.browser', label: 'Meta Quest Browser' },
   { family: 'quest', pkg: 'com.oculus.vrshell', label: 'Quest System Shell' },
-  { family: 'pico', pkg: 'com.pvr.browser', label: 'PICO Browser' },
+  // PICO OS 6（Space Pro / swan 模拟器实测）的浏览器包名是 com.picoxr.browser；
+  // com.pvr.browser 是 PICO OS 5 时代的老包名，保留做兜底。
+  { family: 'pico', pkg: 'com.picoxr.browser', label: 'PICO Browser (OS 6)' },
+  { family: 'pico', pkg: 'com.pvr.browser', label: 'PICO Browser (OS 5)' },
   { family: 'pico', pkg: 'com.pvr.vrshell', label: 'PICO Launcher' },
   { family: 'wolvic', pkg: 'org.mozilla.tv.firefox', label: 'Wolvic' },
   { family: 'android-xr', pkg: 'com.android.chrome', label: 'Chrome (Android XR)' },
 ];
+
+/* PICO 自己往 UA 里塞了 "like Quest" 和 "OculusBrowser/7.x"（OS 6 的兼容标识），
+   所以任何按 UA 判功能的做法都会把 PICO 当 Quest —— 机型识别必须 PICO 优先，且只做标签。 */
+export const UA_TRAP = /like Quest|OculusBrowser/i;
 
 export function detectPlatform({ ua = '', gpu = '' } = {}) {
   const s = `${ua} ${gpu}`;
@@ -187,6 +194,42 @@ export function perfPolicy({ params = {} } = {}) {
     foveationBias: Number.isFinite(ff) ? 0 : 0,   // 保留位：foveation 由页面自己按档位算
     note: particle !== 1 ? `粒子密度由 ?particles 显式设为 ${particle}` : '保守基线（不因机型猜测加码）',
   };
+}
+
+/* ---------------- 会话请求的错误分类与超时 ---------------- */
+
+/**
+ * requestSession 的失败原因分两类，处理完全不同：
+ *  - feature：这一档要的特性运行时不给 → 退一档重试
+ *  - busy / denied / unknown：退档没用（会话被占、用户没授权、别的错误）→ 立刻停下并告诉用户为什么
+ * 这条分类来自 PICO SpaceOS 模拟器的实测：那里 requestSession 会因「已有沉浸式会话」连续失败 5 次，
+ * 把整页拖成无响应。
+ */
+export function classifySessionError(err) {
+  if (err && err.timeout) return 'timeout';
+  const m = String((err && err.message) || err || '');
+  if (/already an active|in use|occupied/i.test(m)) return 'busy';
+  if (/denied|not allowed|user gesture|activation|Permission/i.test(m)) return 'denied';
+  if (/feature|snapshot|unsupported|not support|is not available/i.test(m)) return 'feature';
+  return 'unknown';
+}
+/** timeout 也允许退一档再试一次（有可能是 dom-overlay / hit-test 组合卡住的），
+    但页面侧另有总时长预算，避免 5 档各挂 8 秒把用户晾在半路。 */
+export function ladderShouldContinue(kind) { return kind === 'feature' || kind === 'unknown' || kind === 'timeout'; }
+export function sessionErrorHint(kind) {
+  return kind === 'busy' ? '浏览器已有其它沉浸式会话（关掉别处的 XR 页面后重试）'
+    : kind === 'denied' ? '浏览器未授权进入沉浸式（在头显里确认授权弹窗）'
+    : kind === 'timeout' ? '浏览器没有回应 XR 请求：如果头显里弹了授权框请点允许，否则换 VR 模式或退出其它沉浸式页面'
+    : kind === 'unknown' ? '浏览器拒绝了会话请求' : '';
+}
+
+/** 有的运行时既不 resolve 也不 reject（PICO 模拟器就停在 GetRuntimeForOptions）——不兜住就是永久卡住 */
+export function withTimeout(promise, ms, tag = 'timeout') {
+  let timer;
+  return Promise.race([
+    Promise.resolve(promise).finally(() => clearTimeout(timer)),
+    new Promise((_, rej) => { timer = setTimeout(() => rej(Object.assign(new Error(`${tag}: ${ms}ms 无响应`), { timeout: true })), ms); }),
+  ]);
 }
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));

@@ -65,11 +65,11 @@ PICO 4 Ultra 与 Quest 3 同为 Adreno 740 一档，基线一致，无需特判�
 ```bash
 cd "/Users/a1-6/AI Shared/repo/gamejam-2027"
 node scripts/deploy-quest.mjs                       # 自动认机型，挑对应浏览器包名
-node scripts/deploy-quest.mjs --browser=com.pvr.browser
+node scripts/deploy-quest.mjs --browser=com.picoxr.browser
 node scripts/quest-acceptance.mjs --install         # 插上后一键验收，输出判分表
 ```
 
-- 浏览器包名：PICO 是 `com.pvr.browser`（Quest 是 `com.oculus.browser`）；脚本按 `getprop` + `pm list packages` 自动挑，也可 `--browser=` 指定。
+- 浏览器包名：PICO OS 6 实测是 **`com.picoxr.browser`**（OS 5 时代为 `com.pvr.browser`，保留兜底；Quest 是 `com.oculus.browser`）；脚本按 `getprop` + `pm list packages` 自动挑，也可 `--browser=` 指定。
 - `adb reverse` + `http://localhost` 在 Quest / PICO 上都是安全上下文，**不需要自签证书**。
 - 桌面图标：`quest-launcher` 的 APK 用 `ACTION_VIEW + CATEGORY_BROWSABLE`（没写死包名），两个机型共用同一份。
 - 线上地址（已实测可玩）：`https://cpufreestyle.github.io/candy-match3-mr/webxr/candy.html`
@@ -81,3 +81,30 @@ node scripts/quest-acceptance.mjs --install         # 插上后一键验收，�
 2. PICO 浏览器是否给 `XRHand` 关节（`?probe=1` 的 `hands_status` 一看便知）。
 3. 4K/眼下的真机帧率，以及 `?ffr` / `?fs` 该定在多少。
 4. PICO OS 6 浏览器的 PWA 安装能力。
+## 八、PICO SpaceOS 模拟器实测（2026-12-12，swan_arm64 / PICO OS 6.3.0 / Chromium 138）
+
+设备是并行会话起的 `emulator-5554`（`ro.product.manufacturer=Pico`、`ro.build.display.id=6.3.0`），
+我用 `adb reverse` + CDP（`weblayer_devtools_remote_<pid>`）直接驱动了 PICO 浏览器（`com.picoxr.browser`）。
+
+**测到的事实**
+
+| 项 | 结果 |
+|---|---|
+| 浏览器包名 | **`com.picoxr.browser`**（不是文档里常见的 `com.pvr.browser`，后者保留为 OS 5 兜底） |
+| User-Agent | `... swan OS6.3.0 **like Quest**) ... PicoBrowser/5.0.0 Chrome/138.0.7204.55 VR Safari/537.36 **OculusBrowser/7.x**` |
+| `isSessionSupported` | `immersive-ar` ✅ / `immersive-vr` ✅ / `inline` ✅ |
+| `requestSession('immersive-ar')` | **既不 resolve 也不 reject**：logcat 走到 `VRServiceImpl::RequestSession mode=kImmersiveAr required_features=3 optional_features=6` → `XRRuntimeManagerImpl::GetRuntimeForOptions` 之后无下文；同期 `SPR-SeeThroughRenderManager immersiveEnabled=false`（模拟器没开透视管线） |
+| 后果 | 该标签页被挂死的请求冻住，模块顶层 await 停在 `0 / 11`，必须 `am force-stop com.picoxr.browser` 才恢复 |
+| 二次进入 | 残留会话导致后续点击报 `There is already an active, immersive XRSession.` |
+| 2D 窗口模式 | 正常：11 个 GLB / 4.63 MB / `assetSrc:web`、66 draw call、54.5k 面、`aniso 16`、`maxTex 16384`、约 5.8 fps（模拟器 ANGLE 软件栈，**不代表真机帧率**） |
+| Service Worker | 能注册能激活（`starcore-pwa-v*`，51 项预缓存，含 `candy-device.js`）；但 **force-stop 之后旧缓存条目的读取会永久挂起**，页面卡在第一个 `fetch(shared.json)` —— 注销 SW + 清缓存后同一页面 6 秒加载完 |
+
+**据此做的三处改动**
+
+1. 会话请求加**每档 9s / 总 20s 超时**（`withTimeout`），错误按 `feature / busy / denied / timeout` 分类：
+   只有特性类才继续退档，`busy`/`denied` 立即停下并给出人话提示（PICO 模拟器实测会把 5 档全试完、把页面拖死）。
+2. `sw.js` 的缓存命中与网络回填**全部限时**（命中 2.5s、网络 12s），超时退回网络/默认处理——缓存读不出来时宁可多走一次网络，也不让页面永久等。
+3. 页面取数值真源改为**同一 URL 三次重试**（`default → reload → 打散缓存键`），不内嵌副本、真源仍是 `design/candy.shared.json`。
+
+**仍未被证明的**（模拟器给不了）：真实头显上 `immersive-ar` 能否建立、是否给 `hit-test`、是否给 `XRHand` 关节、真机帧率。
+模拟器只证明了「页面在 PICO 浏览器里能起来、能加载压缩资产、挂死的会话请求不会再把页面拖死」这条兜底逻辑本身。
