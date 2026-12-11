@@ -1,0 +1,167 @@
+#!/usr/bin/env node
+// Quest 插上后的一键验收：起服务 → adb reverse →（可选）装桌面图标 → 拉起页面 →
+// 收集 probe 事件 → 对着判据打分，输出一张「到底行不行」的表，而不是让人盯日志。
+//
+// 判据都写死在这里（judge），改口径改一处即可；分析逻辑与设备无关，可 --simulate 自测。
+//
+// 用法：
+//   node scripts/quest-acceptance.mjs                     # 默认 45s，端口 8080
+//   node scripts/quest-acceptance.mjs --seconds=90 --install   # 顺手装两个桌面图标
+//   node scripts/quest-acceptance.mjs --simulate          # 无设备时自测采集+判分链路
+import { spawnSync, spawn } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const ROOT = path.resolve(import.meta.dirname, '..');
+const arg = (k, d) => { const a = process.argv.find((x) => x.startsWith(`--${k}=`)); return a ? a.split('=').slice(1).join('=') : d; };
+const has = (k) => process.argv.includes(`--${k}`);
+const PORT = Number(arg('port', 8080));
+const SECONDS = Number(arg('seconds', 45));
+const PAGE = arg('page', 'webxr/candy.html');
+const PARAMS = arg('params', 'probe=1&autoxr=mr');
+const SIM = has('simulate');
+
+const CANDIDATES = ['/opt/homebrew/bin/adb', path.join(process.env.HOME || '', 'Library/Android/sdk/platform-tools/adb')];
+const ADB = CANDIDATES.find((c) => fs.existsSync(c)) || 'adb';
+const run = (args, opt = {}) => spawnSync(ADB, args, { encoding: 'utf8', ...opt });
+
+/* ---------------- 判据（纯函数，可离线自测） ---------------- */
+export function judge(events, opts = {}) {
+  const last = (n) => [...events].reverse().find((e) => e.name === n);
+  const all = (n) => events.filter((e) => e.name === n);
+  const dev = (last('device_info') || {}).data || {};   // 注意：last() 返回事件包装，判据要的是 .data
+  const perfs = all('perf');
+  const hands = all('hands_status');
+  const targetFps = Number(opts.targetFps || 72);
+  const xrPerf = perfs.filter((p) => p.data.xr && p.data.xr !== 'desktop');
+  const rows = [];
+  const add = (item, pass, detail, note = '') => rows.push({ item, verdict: pass === null ? '—' : pass ? 'PASS' : 'FAIL', detail, note });
+
+  add('页面在头显里起来了', dev.status !== undefined || perfs.length > 0, dev.ua ? String(dev.ua).slice(0, 46) : '没抓到 device_info');
+  add('MR 会话可用（immersive-ar）', dev.ar === true || !!last('session_start'), `ar=${dev.ar}${dev.vr !== undefined ? ` vr=${dev.vr}` : ''}`, 'ar=false 是浏览器不支持，不是页面 bug');
+  const assetKnown = dev.glbMB !== undefined || dev.assetSrc !== undefined;
+  add('加载的是压缩资产', assetKnown ? ((dev.assetSrc || '') === 'web' || (dev.glbMB || 0) < 6) : null,
+    assetKnown ? `${dev.glbMB ?? '?'}MB / ${dev.assetSrc || '?'}` : '没有 device_info，无法判断', '>6MB 说明回落到 assets/export 了');
+  if (xrPerf.length) {
+    const worst = Math.max(...xrPerf.map((p) => p.data.fps || 0));
+    const best = Math.max(...xrPerf.map((p) => p.data.fps || 0));
+    const avg = xrPerf.reduce((a, p) => a + (p.data.fps || 0), 0) / xrPerf.length;
+    add('XR 内帧率达到目标', avg >= targetFps, `平均 ${avg.toFixed(1)}fps / 峰值 ${best} · 目标 ≥${targetFps}`, `最坏帧 ${Math.max(...xrPerf.map((p) => p.data.worstFrameMs || 0)).toFixed(1)}ms；降档级别 ${Math.max(...xrPerf.map((p) => p.data.level ?? 0))}`);
+    add('自动降档状态', null, xrPerf.some((p) => (p.data.level ?? 0) > 0) ? `已降到 L${Math.max(...xrPerf.map((p) => p.data.level ?? 0))}（说明帧率一度不达预算）` : '未触发（帧率有余量）', '仅供参考，不计入通过/失败');
+    add('面数/批次在预算内', Math.max(...xrPerf.map((p) => p.data.tris || 0)) <= 60000, `峰值 ${Math.max(...xrPerf.map((p) => p.data.tris || 0))} 面 / ${Math.max(...xrPerf.map((p) => p.data.calls || 0))} draw call`, '预算 6 万面');
+    void worst;
+  } else add('XR 内帧率', null, '本轮没进 XR（桌面模式或未点进入）');
+  if (hands.length) {
+    const hs = hands[hands.length - 1].data;
+    const joints = Math.max(0, ...(hs.joints || [0]));
+    add('手势关节真的给到了', (hs.handSources || 0) > 0 && joints >= 12, `handSources=${hs.handSources} 每只手关节=${(hs.joints || []).join(',')}`, '全 0 = 该运行时没把手交给 WebXR，此时应退回射线点选');
+    add('捏合换糖走通', !!last('pinch_swap'), last('pinch_swap') ? JSON.stringify(last('pinch_swap').data) : '没抓到 pinch_swap', '需要你亲手捏一次');
+  } else add('手势 tracking', null, '没有 hands_status 上报', '进 MR 后每 2s 一条');
+  const placed = last('board_placed');
+  add('hit-test 放置锚定', !!placed, placed ? 'board_placed 已上报' : '没放置过（没命中蓝环/没扣扳机）');
+  return rows;
+}
+
+const table = (rows) => rows.map((r) => `  ${r.verdict === 'PASS' ? '✔' : r.verdict === 'FAIL' ? '✘' : '·'} ${r.item.padEnd(22)} ${r.detail}${r.note ? '   （' + r.note + '）' : ''}`).join('\n');
+
+/* ---------------- 采集 ---------------- */
+function parseLine(line) {
+  const m = line.match(/\[probe \+[\d.]+s\] (\w+) (\{.*\}|\[.*\]|.*)$/);
+  if (!m) return null;
+  let data = m[2];
+  try { data = JSON.parse(data); } catch (e) { /* 原样 */ }
+  return { name: m[1], data };
+}
+
+/** 起站点服务并把 probe 行解析成事件（真机与采集自测共用同一条代码路径，避免「测的不是跑的那份」） */
+function startCapture(port = PORT) {
+  const events = [];
+  // 默认沿用部署端口；自测走独立端口，否则会和正在跑的服务抢 8080（EADDRINUSE）
+  const server = spawn(process.execPath, [path.join(ROOT, 'scripts/serve-with-probes.mjs'), String(port)], { cwd: ROOT, stdio: ['ignore', 'pipe', 'inherit'] });
+  server.stdout.on('data', (b) => String(b).split('\n').forEach((l) => { const e = parseLine(l); if (e) events.push(e); else if (l.trim()) process.stdout.write(l + '\n'); }));
+  return { server, events };
+}
+
+if (has('selftest-capture')) {
+  // 只验采集链路：真起服务、真发 probe、真解析
+  const CP = Number(arg('capturePort', 8085));
+  const { server, events } = startCapture(CP);
+  await new Promise((r) => setTimeout(r, 1500));
+  const fire = (n, d) => spawnSync('curl', ['-s', '-o', '/dev/null', '-m', '5', `http://127.0.0.1:${CP}/__xrev?n=${n}&d=${encodeURIComponent(JSON.stringify(d))}`]);
+  fire('device_info', { ua: 'QuestBrowser/13.0', ar: true, glbMB: 4.63, assetSrc: 'web' });
+  fire('perf', { xr: 'ar', fps: 88, worstFrameMs: 11, tris: 54738, calls: 67, level: 0 });
+  fire('hands_status', { sources: 2, handSources: 2, joints: [25, 25], pinch: [0.8] });
+  fire('pinch_swap', { a: { r: 1, c: 1 }, b: { r: 1, c: 2 } });
+  fire('board_placed', {});   // 全绿样本要包含放置事件，否则这条会正确报 FAIL
+  await new Promise((r) => setTimeout(r, 800));
+  server.kill();
+  console.log(`解析到 ${events.length} 条事件：${events.map((e) => e.name).join(', ')}`);
+  const rows = judge(events);
+  console.log(table(rows));
+  const okAll = events.length === 5 && !rows.some((r) => r.verdict === 'FAIL');
+  console.log(okAll ? '\n采集+判分链路自测 PASS' : '\n采集+判分链路自测 FAIL');
+  process.exit(okAll ? 0 : 1);
+}
+
+let server = null;
+if (!SIM) {
+  const devs = run(['devices']).stdout.split('\n').slice(1).filter((l) => /\tdevice$/.test(l));
+  if (!devs.length) { console.error('没有已授权设备。插上 Quest（或在头显里开无线调试后 adb connect <ip>:<port>），再跑本脚本。'); process.exit(1); }
+  const serial = devs[0].split('\t')[0];
+  const props = run(['-s', serial, 'shell', 'getprop ro.product.model; getprop ro.product.manufacturer']).stdout.replace(/\r/g, '');
+  const isQuest = /quest|oculus|meta/i.test(props);
+  console.log(`设备 ${serial}｜${props.split('\n').filter(Boolean).join(' / ')}${isQuest ? '' : '  ⚠ 不是 Quest，结论不能当作头显达标'}`);
+  const cap = startCapture();
+  const events = cap.events;
+  server = cap.server;
+  await new Promise((r) => setTimeout(r, 1200));
+  if (has('install')) {
+    for (const f of ['candy-mr-online.apk', 'candy-mr-local.apk']) {
+      const apk = path.join(ROOT, 'quest-launcher/dist', f);
+      if (!fs.existsSync(apk)) { console.log(`  install ${f}: 跳过（没有 APK，先跑 node quest-launcher/build.mjs）`); continue; }
+      const r = run(['install', '-r', apk], { timeout: 180000 });
+      console.log(`  install ${f}: ${/Success/.test(r.stdout + r.stderr) ? 'ok' : (r.stdout + r.stderr).trim().split('\n').pop()}`);
+    }
+  }
+  run(['reverse', `tcp:${PORT}`, `tcp:${PORT}`]);
+  run(['shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', `http://localhost:${PORT}/${PAGE}?${PARAMS}`, 'com.oculus.browser']);
+  console.log(`已拉起 ${PAGE}?${PARAMS}，采集 ${SECONDS}s（Ctrl-C 提前结束）…`);
+  await new Promise((res) => setTimeout(res, SECONDS * 1000));
+  server.kill();
+  const rows = judge(events);
+  console.log('\nQuest 验收 · ' + new Date().toLocaleString());
+  console.log(table(rows));
+  const out = path.join(ROOT, 'docs', 'quest-acceptance.json');
+  fs.writeFileSync(out, JSON.stringify({ at: Date.now(), rows, events }, null, 2));
+  console.log(`\n原始事件与结论 → ${path.relative(ROOT, out)}`);
+  process.exit(rows.some((r) => r.verdict === 'FAIL') ? 1 : 0);
+} else {
+  // 自测：喂两组合成事件（一好一坏），证明判分链路本身可信
+  const good = [
+    { name: 'device_info', data: { ua: 'QuestBrowser/13.0', ar: true, vr: true, glbMB: 4.63, assetSrc: 'web' } },
+    { name: 'session_start', data: { mode: 'ar' } },
+    { name: 'board_placed', data: {} },
+    { name: 'perf', data: { xr: 'ar', fps: 88, worstFrameMs: 11.4, tris: 54738, calls: 67, level: 0 } },
+    { name: 'perf', data: { xr: 'ar', fps: 90, worstFrameMs: 10.8, tris: 54738, calls: 67, level: 0 } },
+    { name: 'hands_status', data: { sources: 2, handSources: 2, joints: [25, 25], pinch: [0, 0.8] } },
+    { name: 'pinch_swap', data: { a: { r: 2, c: 5 }, b: { r: 2, c: 6 } } },
+  ];
+  const bad = [
+    { name: 'device_info', data: { ua: 'QuestBrowser/13.0', ar: true, glbMB: 12.98, assetSrc: 'export' } },
+    { name: 'session_start', data: { mode: 'ar' } },
+    { name: 'perf', data: { xr: 'ar', fps: 41, worstFrameMs: 27.6, tris: 54738, calls: 67, level: 2 } },
+    { name: 'perf', data: { xr: 'ar', fps: 44, worstFrameMs: 25.1, tris: 54738, calls: 67, level: 2 } },
+    { name: 'hands_status', data: { sources: 0, handSources: 0, joints: [], pinch: [] } },
+  ];
+  console.log('【自测 · 合成“正常”事件】\n' + table(judge(good)));
+  console.log('\n【自测 · 合成“掉帧 + 回落原件 + 无手”事件】\n' + table(judge(bad)));
+  const g = judge(good), b = judge(bad);
+  const failG = g.filter((r) => r.verdict === 'FAIL').map((r) => r.item);
+  const failB = b.filter((r) => r.verdict === 'FAIL').map((r) => r.item);
+  const expectB = ['加载的是压缩资产', 'XR 内帧率达到目标', '手势关节真的给到了', '捏合换糖走通', 'hit-test 放置锚定'];
+  const missing = expectB.filter((x) => !failB.includes(x));
+  console.log(`\n判分自检：正常样本 FAIL=${failG.length}（应为 0）｜异常样本 FAIL=${failB.length}/${expectB.length}`);
+  if (failG.length) console.log('  正常样本里不该失败的：' + failG.join(', '));
+  if (missing.length) console.log('  异常样本里该失败却没失败的：' + missing.join(', '));
+  process.exit(!failG.length && !missing.length ? 0 : 1);
+}

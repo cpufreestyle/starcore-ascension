@@ -237,3 +237,32 @@ node scripts/deploy-quest.mjs --shortcuts=uninstall
 
 装机后还有一处只能在头显上看：Meta launcher 对第三方启动器的归类——图标可能出现在主页，也可能落在「未知来源」分区，
 取决于「设置 → 开发者选项」里是否允许未知来源应用。若没出现，先确认该开关，再看 `adb shell pm list packages | grep candy` 是否真装上了。
+## 插上头显后的自动验收
+
+```bash
+node scripts/quest-acceptance.mjs                 # 默认 45s、端口 8080
+node scripts/quest-acceptance.mjs --install       # 顺带装两个桌面图标
+node scripts/quest-acceptance.mjs --seconds=90 --params="probe=1"   # 不想自动进 MR 时手点按钮
+```
+
+它做四件事：起带 probe 汇聚的站点 → `adb reverse` →（可选装 APK）→ 拉起页面并收集事件，最后按判据打分：
+
+| 判据 | 依据事件 | 失败意味着 |
+|---|---|---|
+| MR 会话可用 | `device_info.ar` / `session_start` | 浏览器没给 immersive-ar（先查地址是不是 localhost） |
+| 加载的是压缩资产 | `device_info.glbMB / assetSrc` | 回落到了 `assets/export`（`assets/web` 没部署上去） |
+| XR 内帧率达标 | 每 2s 的 `perf.fps` | 真机填充率不够 → 试 `?fsf=0.85`，或看 `level` 是否已自动降档 |
+| 面数/批次在预算内 | `perf.tris / calls` | 特效或棋盘超了 6 万面预算 |
+| 手势关节真的给到了 | `hands_status.handSources / joints` | 该运行时没把 `XRHand` 交给 WebXR → 退回射线点选，不是代码 bug |
+| 捏合换糖走通 | `pinch_swap` | 需要你亲手捏一次；有 grab 无 swap 通常是落点非相邻 |
+| hit-test 放置锚定 | `board_placed` | 没命中蓝环 / 没扣扳机（或透视权限没给） |
+
+结论表 + 原始事件写入 `docs/quest-acceptance.json`。判据函数 `judge()` 与采集链路各自有自测：
+
+```bash
+node scripts/quest-acceptance.mjs --simulate            # 判分：正常样本 0 失败 / 异常样本 5 项全被抓到
+node scripts/quest-acceptance.mjs --selftest-capture    # 采集：真起服务、真发 probe、真解析
+```
+
+没有 USB 线也行：头显「设置 → 开发者选项 → 无线调试」打开后 `adb pair <ip>:<配对端口>` 再 `adb connect <ip>:<端口>`，
+本脚本一样能跑（它只依赖 adb 序列号）。
