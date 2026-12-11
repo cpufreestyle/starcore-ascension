@@ -1,0 +1,69 @@
+{
+  "schema_version": 1,
+  "kind": "emulator-ui-run",
+  "at": "2026-12-11T16:02:30.900Z",
+  "device": {
+    "serial": "emulator-5554",
+    "via": "pico-cli interact + adb",
+    "target": "PICO Space Pro emulator (swan_arm64)"
+  },
+  "package": "com.cpufreestyle.starcore.spatial",
+  "passed": 8,
+  "total": 10,
+  "blocked_known": [
+    "分数复位（需先产生非零分）",
+    "空间画面帧产出"
+  ],
+  "results": [
+    {
+      "name": "模拟器在线且 ADB 就绪",
+      "pass": true,
+      "detail": "Process running: yes | ADB online: yes | ADB device: emulator-5554 | Selected: emulator-5554 (cli-managed, pico)"
+    },
+    {
+      "name": "app launch 返回成功",
+      "pass": true,
+      "detail": "Launching com.cpufreestyle.starcore.spatial -> emulator-5554...\nStarting: Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.cpufreestyle.starcore.spatial/.platform.LaunchActivity }\n"
+    },
+    {
+      "name": "应用进程存活",
+      "pass": true,
+      "detail": "pid=13419"
+    },
+    {
+      "name": "Spatial 容器 visible+focus",
+      "pass": true,
+      "detail": "I/LifeCycle(13419): handleContainerStateChanged id=18, pkg=com.cpufreestyle.starcore.spatial, name=StarCoreStage, v=true, f=true, t=stage, c=none, life=foreground, size(2560, 1440, 1280), fullSpaceResolutionMode=0, spatialApp=true, entityId=2506010338001374, contentId=2506010338001373, useSystemEnvironment=false, useSystemEnvironmentMode=0, caller (0, pkg=null), local: id=18, pkg=com.cpufreestyle."
+    },
+    {
+      "name": "无崩溃记录（crash buffer）",
+      "pass": true,
+      "detail": "clean"
+    },
+    {
+      "name": "语义控件齐备（按钮/分数/标题）",
+      "pass": true,
+      "detail": "total=4 texts=[\"重新开始\",\"合成星核 · 升维\",\"分数 0 · 最高 0\",\"新的一局，点相邻同级星核开始合成\"]"
+    },
+    {
+      "name": "点击动作经官方通道执行成功",
+      "pass": true,
+      "detail": "execution=direct attempts=1"
+    },
+    {
+      "name": "动作后 UI 完整且进程未崩",
+      "pass": true,
+      "detail": "texts=4 alive=true before=分数 0 · 最高 0 after=分数 0 · 最高 0"
+    },
+    {
+      "name": "分数复位（需先产生非零分）",
+      "pass": false,
+      "detail": "依赖 3D 场景内点击星核得分；SpatialView 实体不在无障碍语义树中，且本机空间合成无帧 —— 该项转入真机清单，不在这里假通过。"
+    },
+    {
+      "name": "空间画面帧产出",
+      "pass": false,
+      "detail": "Total frames rendered=0（本机 MoltenVK 空间合成受阻，已知项，非代码缺陷；见 BUILD.md）"
+    }
+  ]
+}

@@ -146,5 +146,5 @@
     "reference/main-desktop-merge-fx.png（合成粒子、冲击波、飘分的源侧基线）",
     "reference/main-mobile-ready.png（390×844 窄屏源侧基线）"
   ],
-  "notes": "三个 XR baseline 的源侧与目标侧证据都只能在真机采集，登记为 blocked_no_xr_runtime；阻塞原因与已排除的自救路径见 spatial-app/BUILD.md。"
+  "notes": "三个 XR baseline 的源侧与目标侧证据都只能在真机采集，登记为 blocked_no_xr_runtime；阻塞原因与已排除的自救路径见 spatial-app/BUILD.md。 | 2026-12-11 更新：UI 层已在 PICO Space Pro 模拟器(swan_arm64, PICO OS 6)本机验收 —— pico-cli interact query 读到 4 个语义控件、act 点击 execution=direct 且动作后 UI 完整、容器 foreground、crash buffer 空、脚本幂等两跑一致，证据见 verification/runs/emulator-ui-run.json 与 scripts/verify-emulator-ui.mjs。仍受阻：空间合成帧（gfxinfo Total frames rendered=0，本机 MoltenVK），故依赖画面的视图与 3D 交互项继续待真机。"
 }
