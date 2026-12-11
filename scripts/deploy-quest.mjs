@@ -27,7 +27,17 @@ const CANDIDATES = ['/opt/homebrew/bin/adb', path.join(process.env.HOME || '', '
 const ADB = CANDIDATES.find((c) => fs.existsSync(c)) || 'adb';
 const run = (args, opt = {}) => spawnSync(ADB, args, { encoding: 'utf8', ...opt });
 
-const devs = run(['devices']).stdout.split('\n').slice(1).filter((l) => /\tdevice$/.test(l));
+const EMULATOR_OK = process.argv.includes('--allow-emulator');
+const listDevices = () => run(['devices']).stdout.split('\n').slice(1).filter((l) => /\tdevice$/.test(l))
+  .map((l) => l.split('\t')[0]);
+// 默认跳过模拟器：并行的会话可能正用 PICO SpaceOS 模拟器（model 里带 swan/gemu 等），
+// 抢它的 adb reverse / am start 会把对方的验收打断。
+const physical = listDevices().filter((sn) => EMULATOR_OK || !/^emulator-|^127\.0\.0\.1:/.test(sn));
+if (!EMULATOR_OK && listDevices().length && !physical.length) {
+  console.log('只发现模拟器（' + listDevices().join(', ') + '）。确实要往模拟器部署就加 --allow-emulator。');
+  process.exit(1);
+}
+const devs = run(['devices']).stdout.split('\n').slice(1).filter((l) => /\tdevice$/.test(l) && physical.includes(l.split('\t')[0]));
 if (!devs.length) {
   const states = run(['devices']).stdout.trim().split('\n').slice(1).filter(Boolean);
   console.error('没找到已授权的 Quest。');

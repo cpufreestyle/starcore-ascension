@@ -111,7 +111,17 @@ if (has('selftest-capture')) {
 
 let server = null;
 if (!SIM) {
-  const devs = run(['devices']).stdout.split('\n').slice(1).filter((l) => /\tdevice$/.test(l));
+  const EMULATOR_OK = process.argv.includes('--allow-emulator');
+const listDevices = () => run(['devices']).stdout.split('\n').slice(1).filter((l) => /\tdevice$/.test(l))
+  .map((l) => l.split('\t')[0]);
+// 默认跳过模拟器：并行的会话可能正用 PICO SpaceOS 模拟器（model 里带 swan/gemu 等），
+// 抢它的 adb reverse / am start 会把对方的验收打断。
+const physical = listDevices().filter((sn) => EMULATOR_OK || !/^emulator-|^127\.0\.0\.1:/.test(sn));
+if (!EMULATOR_OK && listDevices().length && !physical.length) {
+  console.log('只发现模拟器（' + listDevices().join(', ') + '）。确实要往模拟器部署就加 --allow-emulator。');
+  process.exit(1);
+}
+const devs = run(['devices']).stdout.split('\n').slice(1).filter((l) => /\tdevice$/.test(l) && physical.includes(l.split('\t')[0]));
   if (!devs.length) { console.error('没有已授权设备。插上 Quest（或在头显里开无线调试后 adb connect <ip>:<port>），再跑本脚本。'); process.exit(1); }
   const serial = devs[0].split('\t')[0];
   const props = run(['-s', serial, 'shell', 'getprop ro.product.model; getprop ro.product.manufacturer']).stdout.replace(/\r/g, '');
