@@ -51,7 +51,7 @@ import { createFx } from './candy-fx.js';
 import { createHandController, pinchStrength } from './candy-hand.js';
 import {
   detectPlatform, sessionLadder, grantedFeatures, featureProbe, referenceSpaceFor,
-  placementPlan, viewerOffsetPlacement, inputPlan, perfPolicy,
+  placementPlan, viewerOffsetPlacement, inputPlan, perfPolicy, arBackgroundFor,
   classifySessionError, ladderShouldContinue, sessionErrorHint, withTimeout,
 } from './candy-device.js';
 
@@ -183,7 +183,10 @@ async function enterXR(mode) {
   renderer.xr.setReferenceSpaceType(referenceSpaceFor(session));
   await renderer.xr.setSession(session);
   if (mode === 'ar') {
-    scene.background = null;
+    // 运行时没开透视时把背景置空就是一片黑（模拟器上正是这个观感），改成保留底色并说明
+    const arBg = arBackgroundFor(session);
+    scene.background = arBg.keep ? new THREE.Color(arBg.keep) : null;
+    if (arBg.note) { probeEvt('ar_no_passthrough', { blend: arBg.blend }); toast(arBg.note); }
     boardRoot.visible = xrState.placement.autoPlace;   // 兜底路径要马上看得见，不能等点击
     if (xrState.placement.method === 'hit-test') {
       try {

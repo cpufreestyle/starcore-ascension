@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import {
   detectPlatform, browserCandidates, pickBrowser, sessionLadder, grantedFeatures, UA_TRAP,
-  classifySessionError, ladderShouldContinue, sessionErrorHint, withTimeout,
+  classifySessionError, ladderShouldContinue, sessionErrorHint, withTimeout, arBackgroundFor,
   featureProbe, referenceSpaceFor, placementPlan, viewerOffsetPlacement, inputPlan, perfPolicy,
 } from '../webxr/candy-device.js';
 
@@ -59,6 +59,12 @@ ok(sessionErrorHint('busy').includes('其它沉浸式'), 'busy 给出人话提�
 try { await withTimeout(new Promise(() => {}), 30, 'requestSession'); ok(false, '超时应当抛出'); }
 catch (e) { ok(e.timeout === true && /requestSession/.test(e.message), '挂死的 requestSession 会被超时兜住', e.message); }
 eq(await withTimeout(Promise.resolve('ok'), 300), 'ok', '正常完成的 promise 不受超时影响');
+
+console.log('\n【透视不可用时不能把背景置空】');
+eq(arBackgroundFor({ environmentBlendMode: 'alpha-blend' }).keep, null, '真给透视 → 背景可置空');
+eq(arBackgroundFor({ environmentBlendMode: 'additive' }).keep, null, 'additive 透视同样置空');
+ok(arBackgroundFor({ environmentBlendMode: 'opaque' }).note !== null, 'opaque（无透视）→ 保留背景并说明原因');
+eq(arBackgroundFor({}).keep, 0x101018, '字段缺失按 opaque 处理：宁可不透明也别黑屏');
 
 /* ---------- 2. 假运行时：会话特性谈判 ---------- */
 function fakeXR({ supports, grantOptional, exposeEnabled = true, allowDom = true }) {

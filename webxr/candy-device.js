@@ -151,6 +151,20 @@ export function viewerOffsetPlacement({
   return { position: pos, yaw };
 }
 
+/* ---------------- 透视（passthrough）可用性 ---------------- */
+
+/**
+ * immersive-ar 页面通常把 scene.background 置空让真实环境透出来。
+ * 但运行时不一定真给透视：environmentBlendMode==='opaque' 意味着「没有透视」，
+ * 此时置空 = 一片黑（模拟器/串流/未开透视权限时会这样）。
+ * 返回要保留的背景色（null 表示可以安全置空）。
+ */
+export function arBackgroundFor(session) {
+  const blend = (session && session.environmentBlendMode) || 'opaque';
+  if (blend === 'alpha-blend' || blend === 'additive') return { blend, keep: null, note: null };
+  return { blend, keep: 0x101018, note: '该运行时未开透视：用不透明底，避免黑屏' };
+}
+
 /* ---------------- 输入策略 ---------------- */
 
 /**
