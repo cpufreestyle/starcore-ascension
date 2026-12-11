@@ -58,7 +58,7 @@ python3 .agents/skills/spatial-quality-review/scripts/check_spatial_code.py \
 | 真实进程 | `.../6.3/emulator/qemu/darwin-aarch64/PICO Emulator.app/Contents/MacOS/qemu-system-aarch64`（不在 `emulator/emulator`，早期轮询因此抓错对象） | `ps -axww` |
 | Spatial 容器 | ✅ `name=StarCoreStage, v=true, f=true, life=foreground, spatialApp=true, size(2560,1440,1280)` | logcat `ContainerManager_STATE` |
 | 应用存活 | ✅ 无 ANR、crash buffer 空、45 线程含 `RenderThread`/`hwuiTask0/1` | `dumpsys`/`/proc` |
-| Compose UI + 无障碍 | ✅ `pico-cli interact query` 读到 4 个语义控件：`重新开始`(Button) / `合成星核 · 升维` / `分数 0 · 最高 0` / 提示语 | `verification/emulator-interact-query.json` |
+| Compose UI + 无障碍 | ✅ `pico-cli interact query` 读到 4 个语义控件：`重新开始`(Button) / `合成星核 · 升维` / `分数 0 · 最高 0` / 提示语 | `spatial-app/verification/emulator-interact-query.json` |
 | 交互动作 | ✅ `interact act --action-id 16` → `SUCCESS, execution:direct`；点完 UI 文本更新为"分数 0 / 新的一局…" | 同上 |
 | **空间画面** | ❌ `dumpsys gfxinfo` → **`Total frames rendered: 0`**（reset 后 4s 仍 0）；`capture screenshot --spatial` → `status -2` | 本机 |
 | `adb screencap` | 全黑 23KB（正常：Spatial 层不在 2D 屏；工具自身也提示 "regular screenshots can omit spatial app layers"） | 本机 |
@@ -82,8 +82,8 @@ E/SPPackGlue: type check failed: ControllerActionResult has different sizeof p:[
 
 ```bash
 export PATH="/opt/homebrew/bin:$PATH"
-node scripts/verify-emulator-ui.mjs          # 幂等，可反复跑
-# 产物：verification/runs/emulator-ui-run.json
+node spatial-app/scripts/verify-emulator-ui.mjs          # 幂等，可反复跑
+# 产物：spatial-app/verification/runs/emulator-ui-run.json
 ```
 
 断言链（8 项）：模拟器在线 → 启动 → 进程存活 → 容器 foreground → 无崩溃 →
