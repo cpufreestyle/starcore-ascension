@@ -220,37 +220,6 @@ const XR_DEVICE = (() => {
   return { tier: spacePro ? 'pico-space-pro' : xr ? 'xr-mobile' : 'desktop', spacePro, gpu: gpu.slice(0, 60) };
 })();
 
-/* ---------- 桌面快捷方式入口（Quest「添加到库」）----------
-   刻意自成一个 fixed 容器、不依赖 #xr-bar：那个栏是在 isSessionSupported 的
-   异步回调里才 append 的，此刻取不到；且任何安装 API 的失败都不该连带 XR 入口。 */
-function buildInstallCta() {
-  if (matchMedia('(display-mode: standalone)').matches || navigator.standalone === true) return; // 已是独立应用
-  const wrap = document.createElement('div');
-  wrap.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:112px;z-index:31;display:flex;gap:12px';
-  const b = document.createElement('button');
-  b.textContent = '📲 装到桌面';
-  b.style.cssText = 'min-height:64px;padding:18px 26px;border-radius:32px;border:1px dashed rgba(160,205,255,.7);background:rgba(10,16,32,.92);color:#e6f0ff;font-size:20px;font-weight:600;cursor:pointer;box-shadow:0 0 16px rgba(90,150,255,.22)';
-  wrap.appendChild(b);
-  document.body.appendChild(wrap);
-  let deferred = null;
-  b.onclick = async () => {
-    try {
-      if (deferred) {                                   // 浏览器给了安装权：直接弹系统安装框
-        deferred.prompt();
-        const r = await deferred.userChoice;
-        if (r && r.outcome === 'accepted') { b.textContent = '✓ 已装到桌面'; setTimeout(() => wrap.remove(), 2500); }
-        deferred = null;
-        return;
-      }
-      // Quest Browser 常不触发 beforeinstallprompt：给可照做的两步指引，而不是无声失败
-      b.textContent = '浏览器菜单 → 添加到库';
-      setTimeout(() => { b.textContent = '📲 装到桌面'; }, 6000);
-    } catch (e) { b.textContent = '⚠ 此浏览器不支持一键安装'; setTimeout(() => { b.textContent = '📲 装到桌面'; }, 4000); }
-  };
-  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; b.textContent = '📲 装到桌面（可安装）'; });
-  window.addEventListener('appinstalled', () => { b.textContent = '✓ 已装到桌面'; setTimeout(() => wrap.remove(), 2500); });
-}
-
 function buildXrButtons() {
   const bar = document.createElement('div');
   bar.id = 'xr-bar';
@@ -296,7 +265,6 @@ function buildXrButtons() {
   });
 }
 buildXrButtons();
-try { buildInstallCta(); } catch (e) { console.warn('[install] 安装入口未挂载，不影响 XR：', e && e.message); }
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x070b16);
