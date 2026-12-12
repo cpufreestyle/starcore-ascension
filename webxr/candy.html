@@ -62,11 +62,15 @@ const ASSET_V = 2;   // 改了 assets/web 里的 GLB 就 +1，并同步 sw.js �
    同一 URL 重试两次（先绕过 HTTP 缓存，再打散缓存键），拿到的仍是真源本身，不内嵌副本。 */
 async function fetchShared() {
   const u = `../design/candy.shared.json?v=${ASSET_V}`;
-  const tries = [[u, { cache: 'default' }], [u, { cache: 'reload' }], [u + `&fresh=${Date.now()}`, { cache: 'reload' }]];
+  /* 超时既要防「挂死」，也要容得下真实延迟：GitHub Pages 冷 CDN 首字节实测 2.8~7.0s，
+     原先三次都限 6s 正好卡在阈值上，线上首开会被误判成挂死。
+     首试 8s（缓存命中本该毫秒级，超了就是 worker 的事），后两次走网络各 20s。 */
+  const tries = [[u, { cache: 'default', t: 8000 }], [u, { cache: 'reload', t: 20000 }], [u + `&fresh=${Date.now()}`, { cache: 'reload', t: 20000 }]];
   let lastErr;
   for (const [url, opt] of tries) {
     try {
-      const res = await withTimeout(fetch(url, opt), 6000, 'shared.json');
+      const { t = 8000, ...init } = opt;
+      const res = await withTimeout(fetch(url, init), t, 'shared.json');
       if (!res.ok) throw new Error('HTTP ' + res.status);
       return await res.json();
     } catch (e) { lastErr = e; probeBoot('shared_retry', { msg: String(e?.message || e).slice(0, 90) }); }

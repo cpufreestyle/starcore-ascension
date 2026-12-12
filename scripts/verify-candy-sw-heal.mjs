@@ -38,14 +38,22 @@ const server = http.createServer((req, res) => {
     return;
   }
   if (url.pathname === '/__mode') {
-    mode = url.searchParams.get('mode') === 'real' ? 'real' : 'legacy';
+    const m = url.searchParams.get('mode');
+    mode = m === 'real' || m === 'slow' ? m : 'legacy';
     res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ mode }));
     return;
   }
   let rel = decodeURIComponent(url.pathname).replace(/^\/+/, '');
+  const respond = (code, headers, body) => {
+    if (mode === 'slow' && rel.includes('candy.shared.json')) {
+      setTimeout(() => { res.writeHead(code, headers); res.end(body); }, 7000);   // 冷 CDN 实测区间
+      return;
+    }
+    res.writeHead(code, headers); res.end(body);
+  };
   if (!rel) rel = 'index.html';
   if (rel === 'sw.js' && mode === 'legacy') {
-    res.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'no-store' }).end(LEGACY_SW);
+    respond(200, { 'content-type': 'text/javascript', 'cache-control': 'no-store' }, LEGACY_SW);
     return;
   }
   const file = path.join(ROOT, rel);
@@ -53,10 +61,10 @@ const server = http.createServer((req, res) => {
     res.writeHead(404).end('not found');
     return;
   }
-  res.writeHead(200, {
+  respond(200, {
     'content-type': MIME[path.extname(file)] || 'application/octet-stream',
     'cache-control': 'no-store',   // 缓存行为全部交给 worker，排除 HTTP 缓存干扰
-  }).end(fs.readFileSync(file));
+  }, fs.readFileSync(file));
 });
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -85,6 +93,18 @@ server.listen(PORT, async () => {
   ok(pv && sv && pv === sv, `页面 ASSET_V=${pv} 与 sw CANDY_ASSET_V=${sv} 一致（旧 worker 的缓存键命中不到新 URL）`);
 
   const browser = await chromium.launch({ channel: 'chrome' });
+  const ctx0 = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const t0p = await ctx0.newPage();
+  const url0 = `http://localhost:${PORT}/webxr/candy.html?probe=1&debug=1`;
+  await t0p.evaluate(() => fetch('/__mode?mode=slow')).catch(() => {});
+  console.log('\n[-1] 只是慢（7s 首字节），不是挂死 —— 必须正常启动且不触发自愈');
+  await t0p.goto(url0, { waitUntil: 'domcontentloaded' }).catch(() => {});
+  let slowReady = false;
+  for (let i = 0; i < 20; i++) { await sleep(1000); if (await t0p.evaluate(() => !!(window.__candyDebug && window.__candyDebug.game)).catch(() => false)) { slowReady = true; break; } }
+  const slowHeal = probeEvents.filter((e) => e.n === 'sw_heal').length;
+  ok(slowReady, '慢网络下页面照常起来');
+  ok(slowHeal === 0, `没有误触发自愈（sw_heal=${slowHeal}）—— 上一版 6s 超时正是在这里把「慢」误判成「挂死」`);
+  await ctx0.close();
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const tab = await ctx.newPage();
   const errors = [];
@@ -97,15 +117,15 @@ server.listen(PORT, async () => {
   await tab.goto(url, { waitUntil: 'domcontentloaded' });
   await tab.waitForFunction(() => navigator.serviceWorker.ready.then(() => true), null, { timeout: 15000 }).catch(() => {});
   await tab.reload({ waitUntil: 'domcontentloaded' });
-  await sleep(9000);
+  await sleep(11000);
   const stuckAt = await ready();
-  ok(!stuckAt, `9 秒内起不来（hasHook=${stuckAt}）—— 这就是设备上「黑屏」的成因`);
+  ok(!stuckAt, `11 秒内起不来（hasHook=${stuckAt}）—— 这就是设备上「黑屏」的成因`);
 
   /* ── 步骤 2：切成新版 worker，页面必须自己爬起来（不手动重载） ── */
   console.log('\n[2] 部署新版：等待页面自愈');
-  await tab.evaluate((p) => fetch(`/__mode?mode=real`).then((r) => r.json()), url).catch(() => {});
+  await tab.evaluate(() => fetch('/__mode?mode=real')).catch(() => {});
   let healed = false;
-  for (let i = 0; i < 24; i++) {           // 最多再等 24 秒
+  for (let i = 0; i < 60; i++) {           // 最多多等 60 秒（重试预算 8+20+20）
     await sleep(1000);
     if (await ready()) { healed = true; break; }
   }
