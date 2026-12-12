@@ -172,6 +172,14 @@ const devs = run(['devices']).stdout.split('\n').slice(1).filter((l) => /\tdevic
     }
   }
   if (!VIA_LAN) dev(['reverse', `tcp:${PORT_USE}`, `tcp:${PORT_USE}`]);
+  /* Quest 摘下约 1 分钟就睡，而 WebXR 在睡着时根本不会加载页面：
+     本轮就是这么空跑了两次 150 秒（服务一次请求都没收到）。所以先点亮、再判佩戴，别让用户白等。 */
+  dev(['shell', 'input', 'keyevent', 'KEYCODE_WAKEUP']);
+  await new Promise((r) => setTimeout(r, 1200));
+  const pw = dev(['shell', 'dumpsys', 'power']).stdout.replace(/\r/g, '');
+  const wake = (pw.match(/mWakefulness=(\w+)/) || [])[1] || '?';
+  const prox = (pw.match(/mProximityPositive=(\w+)/) || [])[1] || '?';
+  console.log(`  · 电源 ${wake} / 佩戴proximity ${prox}${wake !== 'Awake' || prox !== 'true' ? '  ← 请戴上头显（睡着时浏览器不会加载页面，测出来一定是空）' : ''}`);
   const installed = dev(['shell', 'pm', 'list', 'packages']).stdout.split('\n').map((l) => l.replace('package:', '').trim());
   const browser = arg('browser', '') || pickBrowser(fam, installed);
   const host = VIA_LAN ? (arg('host', '') || lanGuess()) : `localhost`;
