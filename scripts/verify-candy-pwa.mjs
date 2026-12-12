@@ -71,7 +71,11 @@ const cacheInfo = await page.evaluate(async () => {
 const names = Object.keys(cacheInfo);
 const main = names.sort().pop();
 const cached = cacheInfo[main] || [];
-const need = ['candy.html', 'candy.manifest.json', 'candy-engine.js', 'candy-fx.js', 'candy-hand.js', 'candy.shared.json?v=1'];
+const htmlSrc = await (await fetch(BASE.replace(/\/+$/, '') + '/webxr/candy.html')).text();
+const ASSET_V = (htmlSrc.match(/const ASSET_V = (\d+)/) || [])[1];
+if (!ASSET_V) { console.log('FAIL 核心文件已预缓存：读不到页面 ASSET_V'); }
+/* 版本不硬编码：清单必须跟页面请求的 ?v= 一致，否则离线首开必然 miss */
+const need = ['candy.html', 'candy.manifest.json', 'candy-engine.js', 'candy-fx.js', 'candy-hand.js', 'candy-device.js', `candy.shared.json?v=${ASSET_V}`];
 const glbs = (cached || []).filter((u) => u.includes('/assets/web/candy-'));
 ok('核心文件已预缓存', need.every((u) => cached.some((c) => c.endsWith(u) || c.includes(u))), need.filter((u) => !cached.some((c) => c.includes(u))).join(',') || `${cached.length} 项`);
 ok('11 颗糖 GLB 全部进入缓存', glbs.length === 11, `${glbs.length}/11`);

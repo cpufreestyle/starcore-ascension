@@ -56,7 +56,7 @@ import {
 } from './candy-device.js';
 
 /* 数值真源：design/candy.shared.json —— 规则引擎也读它 */
-const ASSET_V = 1;   // 改了 assets/web 里的 GLB 就 +1，并同步 sw.js 的 CANDY_ASSET_V
+const ASSET_V = 2;   // 改了 assets/web 里的 GLB 就 +1，并同步 sw.js 的 CANDY_ASSET_V
 /* 数值真源。加超时重试：PICO/Quest 上 service worker 命中偶尔会「永不返回」
    （模拟器实测：force-stop 后旧缓存条目卡住 shared.json，页面停在 0/11）。
    同一 URL 重试两次（先绕过 HTTP 缓存，再打散缓存键），拿到的仍是真源本身，不内嵌副本。 */
@@ -71,10 +71,39 @@ async function fetchShared() {
       return await res.json();
     } catch (e) { lastErr = e; probeBoot('shared_retry', { msg: String(e?.message || e).slice(0, 90) }); }
   }
+  /* 全部重试都挂 → 最可能是「已安装的旧 service worker 挂住了请求」。头显用户看不见控制台，
+     所以页面自己清 worker + 清缓存并重载一次（10 分钟只自愈一次，避免重载死循环）。 */
+  await healStaleWorker();
   throw lastErr;
 }
+async function healStaleWorker() {
+  const K = 'candySwHealAt';
+  try {
+    if (Date.now() - Number(sessionStorage.getItem(K) || 0) < 6e5) return false;
+    sessionStorage.setItem(K, String(Date.now()));
+  } catch (e) { return false; }
+  try {
+    const regs = (navigator.serviceWorker && await navigator.serviceWorker.getRegistrations()) || [];
+    probeBoot('sw_heal', { regs: regs.length });
+    await Promise.all(regs.map((r) => r.unregister()));
+    if ('caches' in window) await Promise.all((await caches.keys()).map((k) => caches.delete(k)));
+    setTimeout(() => location.reload(), 60);
+    return true;
+  } catch (e) { return false; }
+}
+function showFatal(title, msg) {
+  const d = document.createElement('div');
+  d.style.cssText = 'position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#101018;color:#fff;font:16px/1.6 system-ui;padding:24px;text-align:center;z-index:99';
+  d.innerHTML = '<div style="font-size:22px;font-weight:700">' + title + '</div><div style="opacity:.75;max-width:520px">' + msg + '</div>';
+  if (document.body) document.body.appendChild(d);
+}
 function probeBoot(n, d) { try { if (new URLSearchParams(location.search).get('probe')) new Image().src = '../__xrev?n=' + n + '&d=' + encodeURIComponent(JSON.stringify(d)); } catch (e) {} }
-const SHARED = await fetchShared();
+let SHARED;
+try { SHARED = await fetchShared(); }
+catch (e) {
+  showFatal('糖果 MR 没能启动', '棋盘规则文件加载失败：' + String((e && e.message) || e) + '。请确认头显已联网；若反复出现，删掉桌面图标后重新「添加到库」。');
+  throw e;
+}
 const B = SHARED.board;
 const GRID = B.size, CELL = B.cellMeters;      // 8 × 0.15m
 const game = new CandyGame(SHARED, Date.now() % 1e9);
