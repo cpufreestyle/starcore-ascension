@@ -8,8 +8,8 @@
  *     清单必须与页面一致：升级资产时同时改 PRECACHE 的 ?v 并 bump CACHE。
  *   - 跨版本：activate 删除非当前版本的缓存，避免存储翻倍。
  */
-const CACHE = 'starcore-pwa-v5';   // v5：重新预缓存 candy.html（含 worker 自愈兜底）（改清单必须同时 bump，否则离线装不到新文件）
-const ASSET_V = 10; // 与 webxr/index.html 的 ASSET_V 保持一致
+const CACHE = 'starcore-pwa-v6';   // v6：index.html 修掉 XR_DEVICE 竞态 + ASSET_V 11（改清单必须同时 bump，否则离线装不到新文件）
+const ASSET_V = 11; // 与 webxr/index.html 的 ASSET_V 保持一致
 /* 站点根从 worker 自身位置推导：仓库站点是 '/'，GitHub 项目页是 '/candy-match3-mr/'。
    写死绝对路径会在项目页下整份预缓存错位——离线首开时表现为「断网进不去」，很难归因。 */
 const ROOT = new URL('./', self.location).href;

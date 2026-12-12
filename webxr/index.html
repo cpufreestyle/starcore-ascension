@@ -198,6 +198,28 @@ async function enterXR(mode) {
   });
 }
 
+/* ---------- 设备画像：性能档基线按设备取，而非"XR 一律保守" ----------
+   PICO Space Pro（2026-12-02 发布，PICO OS 6）：单眼 3840×3552 Micro-OLED +
+   骁龙至尊空间计算处理器（Adreno 840）+ 16GB，官方应用形态明确覆盖
+   Web/WebXR/OpenXR。沿用 Quest 3（XR2 Gen2、单眼约 2K）的保守基线，
+   在它上面会过早降阴影、特效缩尺寸，4K 屏画质白丢。
+   判定优先级：GPU 串（Adreno 840 为该 SoC 独有）> UA 关键词。
+   PICO 4 Ultra 与 Quest 3 同为 Adreno 740，基线一致无需区分。
+   tier 会随探针原样回报 —— 真机上可直接核对判定是否准确。 */
+const XR_DEVICE = (() => {
+  let gpu = '';
+  try {
+    const c = document.createElement('canvas');
+    const gl = c.getContext('webgl2') || c.getContext('webgl');
+    const d = gl && gl.getExtension('WEBGL_debug_renderer_info');
+    if (d) gpu = String(gl.getParameter(d.UNMASKED_RENDERER_WEBGL) || '');
+  } catch (e) { /* debug renderer 被隐私策略挡住时退回 UA */ }
+  const ua = navigator.userAgent || '';
+  const spacePro = /Adreno 840|SM8850/i.test(gpu) || /Space Pro/i.test(ua);
+  const xr = /Quest|PICO/i.test(ua);
+  return { tier: spacePro ? 'pico-space-pro' : xr ? 'xr-mobile' : 'desktop', spacePro, gpu: gpu.slice(0, 60) };
+})();
+
 function buildXrButtons() {
   const bar = document.createElement('div');
   bar.style.cssText = 'position:fixed;right:14px;bottom:12px;display:flex;gap:10px;z-index:10';
@@ -219,7 +241,9 @@ function buildXrButtons() {
     mk('进入 MR（透视）', 'ar', hasAr);
     // 设备能力回报探针：头显上 screencap / DevTools 都可能不可用，
     // 用一条带 query 的 GET 把检测结果写进静态服务器访问日志，形成可核查的实测证据。
-    if (new URLSearchParams(location.search).get('probe')) {
+    /* 诊断必须不可能打断 UI：包 try/catch。此前 XR_DEVICE 的 TDZ 就是在这里抛错，
+       使下面的 appendChild(bar) 永不执行 —— 头显上表现为「没有进入 VR/MR 按钮」。 */
+    try { if (new URLSearchParams(location.search).get('probe')) {
       const gpu = (() => {
         try {
           const gl = document.createElement('canvas').getContext('webgl2');
@@ -229,7 +253,7 @@ function buildXrButtons() {
       })();
       const payload = { vr: !!hasVr, ar: !!hasAr, xr: !!navigator.xr, gpu, ua: navigator.userAgent.slice(0, 90), dev: XR_DEVICE.tier, devGpu: XR_DEVICE.gpu };
       new Image().src = '/__xrprobe?t=' + Date.now() + '&d=' + encodeURIComponent(JSON.stringify(payload));
-    }
+    } } catch (e) { console.warn('[probe] 探针失败，不影响功能：', e && e.message); }
     if (!hasVr && !hasAr) {
       const tip = document.createElement('span');
       tip.textContent = '此浏览器不支持 WebXR（需头显或 Chrome/Edge + 安全上下文）';
@@ -465,7 +489,7 @@ function normalize(src, lv) {
 }
 
 const loader = new GLTFLoader();
-const ASSET_V = 10;   // 资产更新后 +1：规避浏览器启发式缓存（http.server 不带缓存头，实测踩过）
+const ASSET_V = 11;   // 资产更新后 +1：规避浏览器启发式缓存（http.server 不带缓存头，实测踩过）
 const loadOne = (url) => new Promise((res, rej) => loader.load(url + '?v=' + ASSET_V, res, undefined, rej));
 
 try {
@@ -1684,27 +1708,8 @@ const XR_SHADOW_MAP = Math.max(256, Number(PERF_Q.get('xrs') ?? 512));
 
 const perfState = { level: 0, foveation: FFR, fsf: FSF, shadows: true, halo: 1, dust: true, particle: 1, targetRate: null };
 
-/* ---------- 设备画像：性能档基线按设备取，而非"XR 一律保守" ----------
-   PICO Space Pro（2026-12-02 发布，PICO OS 6）：单眼 3840×3552 Micro-OLED +
-   骁龙至尊空间计算处理器（Adreno 840）+ 16GB，官方应用形态明确覆盖
-   Web/WebXR/OpenXR。沿用 Quest 3（XR2 Gen2、单眼约 2K）的保守基线，
-   在它上面会过早降阴影、特效缩尺寸，4K 屏画质白丢。
-   判定优先级：GPU 串（Adreno 840 为该 SoC 独有）> UA 关键词。
-   PICO 4 Ultra 与 Quest 3 同为 Adreno 740，基线一致无需区分。
-   tier 会随探针原样回报 —— 真机上可直接核对判定是否准确。 */
-const XR_DEVICE = (() => {
-  let gpu = '';
-  try {
-    const c = document.createElement('canvas');
-    const gl = c.getContext('webgl2') || c.getContext('webgl');
-    const d = gl && gl.getExtension('WEBGL_debug_renderer_info');
-    if (d) gpu = String(gl.getParameter(d.UNMASKED_RENDERER_WEBGL) || '');
-  } catch (e) { /* debug renderer 被隐私策略挡住时退回 UA */ }
-  const ua = navigator.userAgent || '';
-  const spacePro = /Adreno 840|SM8850/i.test(gpu) || /Space Pro/i.test(ua);
-  const xr = /Quest|PICO/i.test(ua);
-  return { tier: spacePro ? 'pico-space-pro' : xr ? 'xr-mobile' : 'desktop', spacePro, gpu: gpu.slice(0, 60) };
-})();
+// （XR_DEVICE 定义已上移到 buildXrButtons 之前：见下方——它在探针与性能档里都要用，
+//   原先放在文件后段，会与顶层 await 抢时序导致 TDZ。详见 git 说明。）
 
 function applyXrQuality(level) {
   perfState.level = level;
