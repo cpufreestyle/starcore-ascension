@@ -154,16 +154,19 @@ export function createHandController({ grid = 8, cellMeters = 0.15, onCursor } =
   const board = { x: 0, y: 0, z: 0 };
   // 主路径：捏合点直触投影（桌面 MR 最自然）；手抬太高时退回指向射线
   const cellOf = (j) => pointToCell(pinchPoint(j), board, grid, cellMeters) || rayToCell(aimRay(j), board, grid, cellMeters);
+  /* 捏合点在棋盘面上的局部坐标（可能落在网格外）。页面用它判「压在重定位把手上」——
+     没有这个字段，手就永远只能换糖、没法搬棋盘。 */
+  const localOf = (j) => { const p = pinchPoint(j); return p ? { x: p.x - board.x, z: p.z - board.z } : null; };
   const tracker = new PinchTracker({
     onEnter: (j) => {
       const cell = cellOf(j);
       grabbed = { cell, from: cell };
-      out.push({ type: 'grab', cell });
+      out.push({ type: 'grab', cell, local: localOf(j) });
     },
     onHold: (j) => {
       const cell = cellOf(j);
       if (onCursor) onCursor(cell);
-      out.push({ type: 'hold', cell });
+      out.push({ type: 'hold', cell, local: localOf(j) });
     },
     onRelease: ({ lost }) => {
       const last = grabbed && grabbed.cell;

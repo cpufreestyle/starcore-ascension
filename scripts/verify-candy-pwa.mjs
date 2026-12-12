@@ -69,8 +69,9 @@ const cacheInfo = await page.evaluate(async () => {
   return out;
 });
 const names = Object.keys(cacheInfo);
-const main = names.sort().pop();
-const cached = cacheInfo[main] || [];
+/* 壳与资产是两个缓存（改代码不该重下 4.6MB），所以这里必须合并全部缓存再断言，
+   只挑「最后一个名字」会在分缓存后把资产清单判成缺失。 */
+const cached = names.flatMap((k) => cacheInfo[k] || []);
 const htmlSrc = await (await fetch(BASE.replace(/\/+$/, '') + '/webxr/candy.html')).text();
 const ASSET_V = (htmlSrc.match(/const ASSET_V = (\d+)/) || [])[1];
 if (!ASSET_V) { console.log('FAIL 核心文件已预缓存：读不到页面 ASSET_V'); }

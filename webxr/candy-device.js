@@ -121,13 +121,34 @@ export function placementPlan({ hitTest = null, planeDetection = null, canReques
  * 没有 hit-test 时，把棋盘摆在「视线前方、贴地」的位置并转向面对用户。
  * 纯数学（{x,y,z} 进出），便于 Node 断言；three 的 Vector3 由调用方转换。
  */
+/* ───────── 重定位把手（棋盘近侧边缘外的一条台面） ─────────
+   设计意图：让「打不中格子但打中把手」天然成为重定位手势——控制器路径本来就是
+   「射线打棋盘面 → 算局部坐标 → 取整成格」，所以把手落在网格外时同一段数学就能复用，
+   不需要再挂一套射线。几何只在这里定义一次，页面按它建 mesh。 */
+export function handleRect({ grid = 8, cellMeters = 0.15, gap = 0.045, depth = 0.20, width = 0.46 } = {}) {
+  const half = (grid * cellMeters) / 2;          // 最外一格的外沿
+  return { z0: half + gap, z1: half + gap + depth, hw: width / 2 };
+}
+
+/** 棋盘面局部坐标是否压在把手上。local={x,z}；side=1 表示把手在近侧（+z） */
+export function hitHandle(local, rect, side = 1) {
+  if (!local || !rect) return false;
+  const z = side > 0 ? local.z : -local.z;
+  return z >= rect.z0 && z <= rect.z1 && Math.abs(local.x) <= rect.hw;
+}
+
 export function viewerOffsetPlacement({
   eye, dir, floorY = 0,
-  dist = 0.62, minDist = 0.42, maxDist = 1.15, boardY = 0.01,
+  dist = 0.62, minDist = 0.42, maxDist = 1.15, boardY = 0.01, absoluteY = null,
 } = {}) {
   const e = v3(eye), d = v3(dir);
   const hl = Math.hypot(d.x, d.z);
   let pos;
+  if (absoluteY !== null) {
+    // VR：板面高度由「相对地面固定」改成「绝对高度」，否则站着玩时棋盘会被压到脚面
+    const ux = hl > 1e-6 ? d.x / hl : 0, uz = hl > 1e-6 ? d.z / hl : -1;
+    return { position: { x: e.x + ux * dist, y: absoluteY, z: e.z + uz * dist }, yaw: Math.atan2(-uz, ux), method: 'viewer-offset' };
+  }
   if (d.y < -0.05) {
     // 向下看：射线打到地面平面
     const t = (floorY - e.y) / d.y;

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {
   detectPlatform, browserCandidates, pickBrowser, sessionLadder, grantedFeatures, UA_TRAP,
   classifySessionError, ladderShouldContinue, sessionErrorHint, withTimeout, arBackgroundFor,
-  featureProbe, referenceSpaceFor, placementPlan, viewerOffsetPlacement, inputPlan, perfPolicy,
+  featureProbe, referenceSpaceFor, placementPlan, viewerOffsetPlacement, inputPlan, perfPolicy, handleRect, hitHandle,
 } from '../webxr/candy-device.js';
 
 let pass = 0, fail = 0;
@@ -161,6 +161,25 @@ eq(perfPolicy({ params: { particles: '1.4' } }).particle, 1.4, '?particles=1.4 �
 eq(perfPolicy({ params: { particles: '99' } }).particle, 2, '离谱值夹到 2');
 eq(perfPolicy({ params: { particles: '0' } }).particle, 1, '0/负数视为无效，回基线');
 eq(perfPolicy({ params: { particles: 'abc' } }).particleExplicit, false, '非数字不当作显式声明');
+
+
+console.log('\n重定位把手几何 + VR 绝对高度');
+{
+  const R = handleRect({ grid: 8, cellMeters: 0.15 });
+  const outerEdge = ((8 - 1) / 2) * 0.15 + 0.15 / 2;
+  ok(R.z0 > outerEdge, `把手起点 ${R.z0.toFixed(3)} > 最外格外沿 ${outerEdge.toFixed(3)} → 不会误触点格子`);
+  ok(hitHandle({ x: 0, z: (R.z0 + R.z1) / 2 }, R) === true, '把手正中判定为命中');
+  ok(hitHandle({ x: 0, z: outerEdge - 0.02 }, R) === false, '盘内边缘不算把手');
+  ok(hitHandle({ x: R.hw + 0.01, z: (R.z0 + R.z1) / 2 }, R) === false, '左右越界不命中（避免横扫误触）');
+  ok(hitHandle(null, R) === false && hitHandle({ x: 0, z: 0 }, null) === false, '空输入不炸');
+  const zc = handleRect({ grid: 8, cellMeters: 0.15, width: 1.2 });
+  ok(zc.hw === 0.6, '宽度可调（自定义把手）');
+  const vr = viewerOffsetPlacement({ eye: { x: 0, y: 1.7, z: 0 }, dir: { x: 0, y: -0.9, z: -0.44 }, dist: 0.9, absoluteY: 0.85 });
+  ok(Math.abs(vr.position.y - 0.85) < 1e-9, `VR 绝对高度生效（y=${vr.position.y}，不再被压到地面）`);
+  ok(vr.position.z < 0, `落在视线前方（z=${vr.position.z.toFixed(2)}）`);
+  const noY = viewerOffsetPlacement({ eye: { x: 0, y: 1.7, z: 0 }, dir: { x: 0, y: -0.9, z: -0.44 }, dist: 0.9 });
+  ok(noY.position.y < 0.1, `不传 absoluteY 时仍贴地（y=${noY.position.y.toFixed(3)}）——MR 行为未变`);
+}
 
 console.log(`\n断言 ${pass} 通过 / ${fail} 失败`);
 process.exit(fail ? 1 : 0);

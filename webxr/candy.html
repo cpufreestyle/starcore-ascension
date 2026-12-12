@@ -53,6 +53,7 @@ import {
   detectPlatform, sessionLadder, grantedFeatures, featureProbe, referenceSpaceFor,
   placementPlan, viewerOffsetPlacement, inputPlan, perfPolicy, arBackgroundFor,
   classifySessionError, ladderShouldContinue, sessionErrorHint, withTimeout,
+  handleRect, hitHandle,
 } from './candy-device.js';
 
 /* 数值真源：design/candy.shared.json —— 规则引擎也读它 */
@@ -287,6 +288,26 @@ const boardBase = new THREE.Mesh(
 boardBase.position.y = -0.006;
 boardBase.receiveShadow = false;   // 无投影者，跟着关掉
 boardRoot.add(boardBase);
+
+/* 重定位把手：贴在近侧边缘外的一条台面。刻意落在网格外——这样「打不中格子但打中把手」
+   天然就是重定位手势，控制器/手/鼠标三条输入复用同一段平面数学，不再各挂一套射线。 */
+const HANDLE = handleRect({ grid: GRID, cellMeters: CELL });
+const handleTex = (() => {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#332b57'; g.fillRect(0, 0, 512, 128);
+  g.strokeStyle = '#b0a0ff'; g.lineWidth = 10; g.strokeRect(5, 5, 502, 118);
+  g.fillStyle = '#efeaff'; g.font = 'bold 60px system-ui, sans-serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('\u21c4 移动我', 256, 66);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+})();
+const handleMesh = new THREE.Mesh(
+  new THREE.BoxGeometry(HANDLE.hw * 2, 0.008, HANDLE.z1 - HANDLE.z0),
+  new THREE.MeshBasicMaterial({ map: handleTex })
+);
+handleMesh.position.set(0, 0.004, (HANDLE.z0 + HANDLE.z1) / 2);
+boardRoot.add(handleMesh);
+try { renderer.initTexture(handleTex); } catch (e) { /* 进场前预上传，避免第一次看见把手时才编译纹理 */ }
 
 const ASSETS = {
   0: 'candy-red', 1: 'candy-blue', 2: 'candy-green', 3: 'candy-yellow', 4: 'candy-purple', 5: 'candy-orange',
@@ -583,11 +604,17 @@ function tapCell(cell) {
   trySwap(a, cell);
 }
 
+function pickHandle(nx, ny) {
+  raycaster.setFromCamera({ x: nx, y: ny }, camera);
+  return raycaster.intersectObject(handleMesh, false).length > 0;
+}
 function onTap(nx, ny) {
   if (xrState.mode === 'ar' && !xrState.placed) return;   // 未放置先放置
   const cell = pickCell(nx, ny);
-  if (cell) tapCell(cell);
+  if (cell) { tapCell(cell); return; }
+  if (pickHandle(nx, ny)) startReposition('pointer');
 }
+addEventListener('keydown', (e) => { if (e.key === 'm' || e.key === 'M') startReposition('key'); });
 
 addEventListener('pointerdown', (e) => {
   if (renderer.xr.isPresenting) return;
@@ -598,6 +625,7 @@ addEventListener('pointerdown', (e) => {
 renderer.xr.addEventListener('sessionstart', () => {
   const session = renderer.xr.getSession();
   for (const input of session.inputSources || []) { /* 空间点击统一走 select */ }
+  session.addEventListener('squeeze', () => startReposition('squeeze'));
   session.addEventListener('select', (ev) => {
     if (xrState.mode === 'ar' && !xrState.placed) { placeNow('select'); return; }   // 命中环有就用，没有按视线前方放
     const ctrl = ev.target && ev.target.inputSource;
@@ -616,6 +644,7 @@ renderer.xr.addEventListener('sessionstart', () => {
       const c = Math.round(hit.x / CELL + (GRID - 1) / 2);
       const r = Math.round(hit.z / CELL + (GRID - 1) / 2);
       if (r >= 0 && r < GRID && c >= 0 && c < GRID) tapCell({ r, c });
+      else if (hitHandle({ x: lo.x, z: lo.z }, HANDLE)) startReposition('controller');
     }
   });
 });
@@ -646,6 +675,49 @@ function placeNow(via) {
   xrState.placed = true; xrState.placedAt = performance.now();
   probeEvt('board_placed', { method: hit ? 'reticle' : (xrState.placement.method || 'viewer-offset'), via: via || 'auto' });
   toast(hit ? '已放置：点糖果交换' : '已放在你面前：点糖果交换');
+  return true;
+}
+/** VR 下把棋盘重新摆到「当前视线前方 + 视平线下方」，用的仍是同一块桌面高度逻辑 */
+function refaceVR() {
+  const refSpace = renderer.xr.getReferenceSpace(), frame = xrState.lastFrame;
+  const vp = refSpace && frame && frame.getViewerPose(refSpace);
+  if (!vp) { boardRoot.position.set(0, 0.85, -1.0); boardRoot.rotation.set(0, 0, 0); xrState.placed = true; return; }
+  const m = new THREE.Matrix4().fromArray(vp.transform.matrix);
+  const eye = new THREE.Vector3().setFromMatrixPosition(m);
+  const dir = new THREE.Vector3(0, 0, -1).transformDirection(m);
+  const r = viewerOffsetPlacement({ eye, dir, dist: 0.9, absoluteY: eye.y - 0.62 });
+  boardRoot.position.set(r.position.x, r.position.y, r.position.z);
+  boardRoot.rotation.set(0, r.yaw, 0);
+  boardRoot.visible = true; xrState.placed = true; xrState.placedAt = performance.now();
+  probeEvt('board_placed', { method: 'vr-reface', via: 'handle' });
+  toast('棋盘已挪到你面前');
+}
+function refaceByCamera() {
+  const cam = renderer.xr.isPresenting ? renderer.xr.getCamera() : camera;
+  const eye = cam.getWorldPosition(new THREE.Vector3());
+  const dir = cam.getWorldDirection(new THREE.Vector3());
+  const r = viewerOffsetPlacement({ eye, dir, dist: 0.9, absoluteY: Math.max(0.01, eye.y - 0.62) });
+  boardRoot.position.set(r.position.x, r.position.y, r.position.z);
+  boardRoot.rotation.set(0, r.yaw, 0);
+  boardRoot.visible = true; xrState.placed = true; xrState.placedAt = performance.now();
+  probeEvt('board_placed', { method: 'camera-reface', via: 'handle' });
+  toast('棋盘已挪到你面前');
+}
+/** 重新定位：只搬棋盘，不动棋局——分数/步数/盘面一律保留 */
+function startReposition(via) {
+  if (!xrState.mode) return false;
+  selected = null; selRing.visible = false;
+  probeEvt('reposition_start', { via: via || 'handle', mode: xrState.mode });
+  if (xrState.mode === 'vr') { refaceVR(); return true; }
+  if (!xrState.placement.needsReticle) {
+    // 没给 hit-test：一步摆回面前。但拿不到 viewer pose 时 placeNow 会静默失败——
+    // 用户点了把手却毫无反应，比不响应更糟，所以退回按相机前方摆（XR 里相机就是头）。
+    if (!placeNow('reposition')) refaceByCamera();
+    return true;
+  }
+  xrState.placed = false; xrState.placedAt = performance.now();
+  reticle.visible = false;               // 等下一帧命中结果再点亮，避免闪一下
+  toast('重新定位：把蓝环对准新位置，再点一下');
   return true;
 }
 
@@ -725,6 +797,7 @@ function readJoints(frame, refSpace, src, slot) {
 
 function onHandIntents(src, slot, intents, frame) {
   for (const ev of intents) {
+    if (ev.type === 'grab' && !ev.cell && hitHandle(ev.local, HANDLE)) { startReposition('hand'); continue; }
     if (ev.type === 'grab') {
       if (ev.cell) {
         probeEvt('pinch_grab', { cell: ev.cell });
@@ -961,6 +1034,7 @@ function probePerf(t) {
 if (new URLSearchParams(location.search).get('debug') === '1') {
   window.__candyDebug = {
     game, candyMesh, keyOf, fx, renderer, xrState, boardRoot, reticle, placeNow,
+    startReposition, HANDLE, handleMesh, hitHandle,
     probes: () => PROBE_BUF.slice(),
     /** 无头显时验兜底放置：塞一个「视线姿态」进去，让真·渲染循环自己走自动放置那条分支 */
     fakeViewerPose(eye, target) {
