@@ -21,6 +21,7 @@ const SECONDS = Number(arg('seconds', 45));
 const PAGE = arg('page', 'webxr/candy.html');
 const PARAMS = arg('params', 'probe=1&autoxr=mr');
 const SIM = has('simulate');
+const VIA_LAN = has('lan');   // --lan：监听 0.0.0.0 + 自签 https，同 Wi-Fi 头显直连，拔了 USB 也能测
 
 const CANDIDATES = ['/opt/homebrew/bin/adb', path.join(process.env.HOME || '', 'Library/Android/sdk/platform-tools/adb')];
 const ADB = CANDIDATES.find((c) => fs.existsSync(c)) || 'adb';
@@ -78,21 +79,46 @@ function parseLine(line) {
   return { name: m[1], data };
 }
 
-/** 起站点服务并把 probe 行解析成事件（真机与采集自测共用同一条代码路径，避免「测的不是跑的那份」） */
-function startCapture(port = PORT) {
+/** 起站点服务并把 probe 行解析成事件（真机与采集自测共用同一条代码路径，避免「测的不是跑的那份」）
+   端口被别的服务占着时自动往后找空位——否则会撞 EADDRINUSE，子进程一死事件就全丢了（真机上踩过）。 */
+function portBusy(port) {
+  return spawnSync('curl', ['-s', '-o', '/dev/null', '-m', '2', `http://127.0.0.1:${port}/`]).status === 0;
+}
+function freePort(start) {
+  for (let n = 0; n < 20; n++) { const p = start + n; if (!portBusy(p)) return p; }
+  return start;
+}
+async function startCapture(port = PORT) {
   const events = [];
-  // 默认沿用部署端口；自测走独立端口，否则会和正在跑的服务抢 8080（EADDRINUSE）
-  const server = spawn(process.execPath, [path.join(ROOT, 'scripts/serve-with-probes.mjs'), String(port)], { cwd: ROOT, stdio: ['ignore', 'pipe', 'inherit'] });
-  server.stdout.on('data', (b) => String(b).split('\n').forEach((l) => { const e = parseLine(l); if (e) events.push(e); else if (l.trim()) process.stdout.write(l + '\n'); }));
-  return { server, events };
+  for (let n = 0; n < 20; n++) {
+    const used = port + n;
+    if (portBusy(used)) continue;                       // 已被别的服务占着，直接跳下一个
+    let died = null;
+    const extra = [...(VIA_LAN ? ['--lan', '--https'] : [])];
+    const server = spawn(process.execPath, [path.join(ROOT, 'scripts/serve-with-probes.mjs'), String(used), ...extra], { cwd: ROOT, stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, PROBE_LOG: process.env.PROBE_LOG || '1' } });
+    server.stdout.on('data', (b) => String(b).split('\n').forEach((l) => { const e = parseLine(l); if (e) events.push(e); else if (l.trim()) process.stdout.write(l + '\n'); }));
+    server.once('exit', (code) => { died = code; });
+    /* 这里必须真的 await：上一版用 spawnSync 等 300ms，把事件循环整个阻塞住，
+       子进程 EADDRINUSE 退出的 'exit' 回调根本没机会跑，于是「没死」被误判成启动成功，
+       结果整轮验收一个事件都收不到。 */
+    await new Promise((r) => setTimeout(r, 500));
+    if (died === null) {
+      await new Promise((r) => setTimeout(r, 300));
+      if (died === null) return { server, events, port: used };
+    }
+    try { server.kill(); } catch (e) {}
+  }
+  console.error(`端口 ${port} 起不来（往后试了 20 个）。先关掉占用的服务，或加 --port=NNNN`);
+  process.exit(1);
 }
 
 if (has('selftest-capture')) {
   // 只验采集链路：真起服务、真发 probe、真解析
   const CP = Number(arg('capturePort', 8085));
-  const { server, events } = startCapture(CP);
+  const { server, events, port } = await startCapture(CP);
   await new Promise((r) => setTimeout(r, 1500));
   const fire = (n, d) => spawnSync('curl', ['-s', '-o', '/dev/null', '-m', '5', `http://127.0.0.1:${CP}/__xrev?n=${n}&d=${encodeURIComponent(JSON.stringify(d))}`]);
+  void port;
   fire('device_info', { ua: 'PicoBrowser/1.2.0', ar: true, glbMB: 4.63, assetSrc: 'web', device: 'pico' });
   fire('perf', { xr: 'ar', fps: 88, worstFrameMs: 11, tris: 54738, calls: 67, level: 0 });
   fire('hands_status', { sources: 2, handSources: 2, joints: [25, 25], pinch: [0.8] });
@@ -128,33 +154,53 @@ const devs = run(['devices']).stdout.split('\n').slice(1).filter((l) => /\tdevic
   const fam = detectPlatform({ ua: props, gpu: '' }).family;
   const headset = ['quest', 'pico', 'wolvic', 'android-xr'].includes(fam);
   console.log(`设备 ${serial}｜${props.split('\n').filter(Boolean).join(' / ')}｜${fam}${headset ? '' : '  ⚠ 不像头显，结论不能当作 XR 达标'}`);
-  const cap = startCapture();
+  const cap = await startCapture();
   const events = cap.events;
   server = cap.server;
+  const PORT_USE = cap.port;
+  if (PORT_USE !== PORT) console.log(`  · 端口 ${PORT} 已被别的服务占着，改用 ${PORT_USE}`);
+  // 多设备（同时挂着 PICO 模拟器）时，不带 -s 的 adb 命令一律报 "more than one device"，
+  // 于是装不上 APK、解析不到浏览器包名、事件也收不到——本轮就是这么翻车的。
+  const dev = (args, opt) => run(['-s', serial, ...args], opt);
   await new Promise((r) => setTimeout(r, 1200));
   if (has('install')) {
     for (const f of ['candy-mr-online.apk', 'candy-mr-local.apk']) {
       const apk = path.join(ROOT, 'quest-launcher/dist', f);
       if (!fs.existsSync(apk)) { console.log(`  install ${f}: 跳过（没有 APK，先跑 node quest-launcher/build.mjs）`); continue; }
-      const r = run(['install', '-r', apk], { timeout: 180000 });
+      const r = dev(['install', '-r', apk], { timeout: 180000 });
       console.log(`  install ${f}: ${/Success/.test(r.stdout + r.stderr) ? 'ok' : (r.stdout + r.stderr).trim().split('\n').pop()}`);
     }
   }
-  run(['reverse', `tcp:${PORT}`, `tcp:${PORT}`]);
-  const installed = run(['shell', 'pm', 'list', 'packages']).stdout.split('\n').map((l) => l.replace('package:', '').trim());
+  if (!VIA_LAN) dev(['reverse', `tcp:${PORT_USE}`, `tcp:${PORT_USE}`]);
+  const installed = dev(['shell', 'pm', 'list', 'packages']).stdout.split('\n').map((l) => l.replace('package:', '').trim());
   const browser = arg('browser', '') || pickBrowser(fam, installed);
-  const startArgs = ['shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', `http://localhost:${PORT}/${PAGE}?${PARAMS}`];
+  const host = VIA_LAN ? (arg('host', '') || lanGuess()) : `localhost`;
+  const scheme = VIA_LAN ? 'https' : 'http';
+  const pageUrl = `${scheme}://${host}:${PORT_USE}/${PAGE}?${PARAMS}`;
+  function lanGuess() {
+    const out = spawnSync('ipconfig', ['getifaddr', 'en0'], { encoding: 'utf8' }).stdout.trim();
+    return out || '127.0.0.1';
+  }
+  if (VIA_LAN) console.log(`\n局域网模式（不依赖 USB）：\n  ${pageUrl}\n  头显浏览器会提示证书不受信 → 「高级 → 继续访问」`);
+  const startArgs = ['shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', pageUrl];
   if (browser) startArgs.push(browser);
-  run(startArgs);
+  dev(startArgs);
   console.log(`拉起 ${browser || '系统默认浏览器'}`);
   console.log(`已拉起 ${PAGE}?${PARAMS}，采集 ${SECONDS}s（Ctrl-C 提前结束）…`);
   await new Promise((res) => setTimeout(res, SECONDS * 1000));
+  let hitInfo = null;
+  try { hitInfo = JSON.parse(spawnSync('curl', ['-sk', '-m', '5', `${scheme}://127.0.0.1:${PORT_USE}/__hits`], { encoding: 'utf8' }).stdout || 'null'); } catch (e) {}
   server.kill();
+  if (!events.length) {
+    console.log('\n本轮一个 probe 事件都没收到。用 /__hits 分清是哪种：');
+    if (hitInfo && hitInfo.hits > 0) console.log(`  服务收到 ${hitInfo.hits} 次请求（含 ${hitInfo.probes} 次 probe）→ 设备连上了但页面没跑到上报，看下面的 JS/加载问题`);
+    else console.log('  服务一次请求都没收到 → 设备没访问这个地址。常见原因：USB 掉线使 adb reverse 失效、头显未戴上导致浏览器窗口未加载、或 http://局域网IP 不是安全上下文（该用 --lan 的 https）');
+  }
   const rows = judge(events);
   console.log('\nQuest 验收 · ' + new Date().toLocaleString());
   console.log(table(rows));
   const out = path.join(ROOT, 'docs', 'quest-acceptance.json');
-  fs.writeFileSync(out, JSON.stringify({ at: Date.now(), rows, events }, null, 2));
+  fs.writeFileSync(out, JSON.stringify({ at: Date.now(), url: pageUrl, hits: hitInfo, rows, events }, null, 2));
   console.log(`\n原始事件与结论 → ${path.relative(ROOT, out)}`);
   process.exit(rows.some((r) => r.verdict === 'FAIL') ? 1 : 0);
 } else {
