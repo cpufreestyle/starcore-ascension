@@ -495,12 +495,18 @@ const loadOne = (url) => new Promise((res, rej) => loader.load(url + '?v=' + ASS
 
 try {
   const glbs = [];
+  const t0 = performance.now();
   for (let lv = 1; lv <= MAX_LV; lv++) {
     glbs[lv] = await loadOne(MODELS[lv]);
     document.getElementById('loadsub').textContent = `${lv} / ${MAX_LV}`;
   }
   for (let lv = 1; lv <= MAX_LV; lv++) templates[lv] = normalize(glbs[lv].scene.clone(true), lv);
+  /* 为什么回报这个：真机上 GLB 常常由 SW 缓存直接命中，服务器日志里根本看不到请求，
+     于是"日志里 0 条 GLB"既可能是缓存命中（正常）也可能是没加载出来（故障）——
+     两者在日志里长得一样。这一条把"到底加载成功了没"变成可核查证据。 */
+  probeEvt('assets', { ok: glbs.filter(Boolean).length, total: MAX_LV, ms: Math.round(performance.now() - t0), v: ASSET_V });
 } catch (e) {
+  probeEvt('assets_fail', { msg: String(e && e.message || e).slice(0, 120), v: ASSET_V });
   document.getElementById('loading').innerHTML =
     '模型载入失败<br /><small>' + String(e.message || e).slice(0, 160) + '</small><br /><small>请从站点根目录访问（assets/models/starcore/…）</small>';
   throw e;
