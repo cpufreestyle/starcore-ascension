@@ -253,9 +253,18 @@ export function classifySessionError(err) {
 export function ladderShouldContinue(kind) { return kind === 'feature' || kind === 'unknown' || kind === 'timeout'; }
 export function sessionErrorHint(kind) {
   return kind === 'busy' ? '浏览器已有其它沉浸式会话（关掉别处的 XR 页面后重试）'
+    : kind === 'activation' ? '浏览器要求先有一次点击：请点「进入 MR（透视）」按钮'
     : kind === 'denied' ? '浏览器未授权进入沉浸式（在头显里确认授权弹窗）'
     : kind === 'timeout' ? '浏览器没有回应 XR 请求：如果头显里弹了授权框请点允许，否则换 VR 模式或退出其它沉浸式页面'
     : kind === 'unknown' ? '浏览器拒绝了会话请求' : '';
+}
+
+/** Quest 浏览器实测：冷启动直接 requestSession 会被拒 ——
+   "The requested session requires user activation."
+   这是浏览器的安全规则（不是页面 bug，也不是权限没给），唯一解法是让用户先点一下。
+   所以自动进入失败时必须把入口做得显眼，而不是静默留在 2D。 */
+export function needsUserActivation(msg) {
+  return /user activation|user gesture|not allowed to (enter|start)|require.*activation/i.test(String(msg || ''));
 }
 
 /** 有的运行时既不 resolve 也不 reject（PICO 模拟器就停在 GetRuntimeForOptions）——不兜住就是永久卡住 */

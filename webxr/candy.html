@@ -53,7 +53,7 @@ import {
   detectPlatform, sessionLadder, grantedFeatures, featureProbe, referenceSpaceFor,
   placementPlan, viewerOffsetPlacement, inputPlan, perfPolicy, arBackgroundFor,
   classifySessionError, ladderShouldContinue, sessionErrorHint, withTimeout,
-  handleRect, hitHandle,
+  handleRect, hitHandle, needsUserActivation,
 } from './candy-device.js';
 /* xr-orient 走动态 import，不是风格问题：主仓那份 service worker 当前被并行会话的未提交
    改动占着，我没法把新文件加进离线预缓存清单——静态 import 会让「装过旧版 + 离线首开」直接
@@ -200,7 +200,10 @@ async function enterXR(mode) {
       depth = i; break;
     } catch (err) { e = err; }
     const kind = classifySessionError(e), msg = String(e?.message || e).slice(0, 110);
-    fails.push({ rung: i, kind, msg }); lastErr = e; stopHint = sessionErrorHint(kind);
+    fails.push({ rung: i, kind, msg }); lastErr = e;
+    /* Quest 浏览器的「requires user activation」会被归类成 denied，但处置完全不同：
+       不是去改权限，而是必须让用户点一下。文案分错才不会被误判成「权限没给」。 */
+    stopHint = needsUserActivation(msg) ? sessionErrorHint('activation') : sessionErrorHint(kind);
     probeEvt('ladder_try', { rung: i, kind, msg, elapsed: Math.round(performance.now() - t0) });
     if (!ladderShouldContinue(kind)) break;                                  // busy/denied 退档没用
     if (performance.now() - t0 > BUDGET_MS) { stopHint = stopHint || '浏览器响应超时'; break; }
@@ -1101,13 +1104,28 @@ if (new URLSearchParams(location.search).get('autoxr') && navigator.xr && !rende
   const want = new URLSearchParams(location.search).get('autoxr');
   const order = want === 'vr' ? ['vr', 'ar'] : ['ar', 'vr'];
   setTimeout(async () => {
+    let lastMsg = '';
     for (const mode of order) {
       if (renderer.xr.isPresenting) return;
-      try { await enterXR(mode); probeEvt('autoxr_ok', { mode }); return; }
-      catch (e) { probeEvt('autoxr_fail', { mode, msg: String(e?.message || e).slice(0, 100) }); }
+      try { await enterXR(mode); } catch (e) { lastMsg = String(e?.message || e); }
+      /* 只有真的进入沉浸式才算成功：上一版 enterXR 不抛错就报 autoxr_ok，
+         而 Quest 浏览器是「拒绝但 Promise 照常 resolve」，于是探针在说谎，
+         日志里 autoxr_ok 与 session_fail 并存，真机排查被直接带偏。 */
+      if (renderer.xr.isPresenting) { probeEvt('autoxr_ok', { mode }); return; }
     }
-    toast('未能自动进入 MR · 请用下方按钮手动进入');
+    const act = needsUserActivation(lastMsg);
+    probeEvt(act ? 'autoxr_needs_gesture' : 'autoxr_fail_all', { msg: lastMsg.slice(0, 110), order });
+    shoutEnterXR(act ? '浏览器要求先点一下 · 请按「进入 MR（透视）」' : '未能自动进入 MR · 请用下方按钮手动进入');
   }, 1500);
+  function shoutEnterXR(msg) {
+    toast(msg);
+    const b = [...document.querySelectorAll('button')].find((x) => x.dataset.xrMode === 'ar' && x.style.opacity !== '0.4');
+    if (!b || !b.animate) return;
+    b.textContent = '👉 点我进入 MR（透视）';
+    b.style.borderColor = 'rgba(255,220,120,.95)';
+    b.style.background = 'rgba(70,52,20,.92)';
+    b.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.12)' }, { transform: 'scale(1)' }], { duration: 900, iterations: Infinity });
+  }
 }
 
 /* 真机（Quest 浏览器）里「到底跑得好不好」必须能核查，而不是靠手感。

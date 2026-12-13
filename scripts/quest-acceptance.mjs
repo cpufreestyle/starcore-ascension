@@ -63,7 +63,11 @@ export function judge(events, opts = {}) {
   add('棋盘成功放置', !!placed, placed ? `方式=${placed.data?.method || 'reticle?'}` : '没放置过（没命中蓝环/没扣扳机）',
     'viewer-offset 是没给 hit-test 时的兜底，同样算放置成功');
   const ss = last('session_start');
-  add('会话特性谈判结果', !!ss, ss ? `placement=${ss.data?.placement} features=${Array.isArray(ss.data?.features) ? ss.data.features.join('/') : ss.data?.features}` : '没抓到 session_start', 'ladderDepth>0 说明退过档');
+  const gesture = last('autoxr_needs_gesture') || last('session_fail');
+  add('会话特性谈判结果', !!ss, ss ? `placement=${ss.data?.placement} features=${Array.isArray(ss.data?.features) ? ss.data.features.join('/') : ss.data?.features}` : '没抓到 session_start',
+    ss ? 'ladderDepth>0 说明退过档'
+      : (gesture && /user activation/i.test(JSON.stringify(gesture.data)) ? '浏览器要求先有一次点击（Quest 安全规则，非页面故障）：戴上后点脉动的「进入 MR」按钮' : '没进会话'));
+  if (last('autoxr_ok') && !ss) add('探针一致性', false, 'autoxr_ok 与 session_start 矛盾（探针在说谎）', '上一版就是这个：拒绝时 Promise 仍 resolve');
   add('设备机型识别', !!dev.device, `device=${dev.device || '?'}`, '仅标签，功能不看它');
   return rows;
 }
@@ -149,7 +153,8 @@ if (!EMULATOR_OK && listDevices().length && !physical.length) {
 }
 const devs = run(['devices']).stdout.split('\n').slice(1).filter((l) => /\tdevice$/.test(l) && physical.includes(l.split('\t')[0]));
   if (!devs.length) { console.error('没有已授权设备。插上 Quest（或在头显里开无线调试后 adb connect <ip>:<port>），再跑本脚本。'); process.exit(1); }
-  const serial = devs[0].split('\t')[0];
+  const serial = arg('serial', '') || devs[0].split('\t')[0];   // 同时插着两台头显时别再靠顺序猜
+  if (!devs.some((d) => d.split('\t')[0] === serial)) { console.log(`指定的 --serial=${serial} 不在已授权设备里：${devs.map((d) => d.split('\t')[0]).join(', ')}`); process.exit(1); }
   const props = run(['-s', serial, 'shell', 'getprop ro.product.model; getprop ro.product.manufacturer']).stdout.replace(/\r/g, '');
   const fam = detectPlatform({ ua: props, gpu: '' }).family;
   const headset = ['quest', 'pico', 'wolvic', 'android-xr'].includes(fam);
@@ -190,10 +195,15 @@ const devs = run(['devices']).stdout.split('\n').slice(1).filter((l) => /\tdevic
     return out || '127.0.0.1';
   }
   if (VIA_LAN) console.log(`\n局域网模式（不依赖 USB）：\n  ${pageUrl}\n  头显浏览器会提示证书不受信 → 「高级 → 继续访问」`);
-  const startArgs = ['shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', pageUrl];
-  if (browser) startArgs.push(browser);
-  dev(startArgs);
-  console.log(`拉起 ${browser || '系统默认浏览器'}`);
+  /* adb shell 会把后续参数**拼成一条命令交给设备端 shell**，所以裸 `&` 会被当成
+     「后台执行」的分隔符：`-d 'http://x/p?probe=1&autoxr=mr'` 实际只送到 `?probe=1`，
+     自动进 MR 的整条路径根本没跑（本轮头显里 xr 一直是 desktop 就是这个原因）。
+     必须在设备端再加一层单引号。 */
+  const pkgArg = browser ? ` ${browser}` : '';
+  const r = dev(['shell', `am start -a android.intent.action.VIEW -d '${pageUrl}'${pkgArg}`]);
+  const startOut = (r.stdout || '') + (r.stderr || '');
+  console.log(`拉起 ${browser || '系统默认浏览器'}：${/Error/i.test(startOut) ? startOut.trim().split('\n').pop().slice(0, 130) : 'ok'}`);
+  if (/param|url/i.test(pageUrl) && !pageUrl.includes('%')) console.log(`  · 注意：URL 里的 & 已在设备端整体加引号，参数 ${PARAMS} 应完整送达（可用 device_info.build 核对）`);
   console.log(`已拉起 ${PAGE}?${PARAMS}，采集 ${SECONDS}s（Ctrl-C 提前结束）…`);
   await new Promise((res) => setTimeout(res, SECONDS * 1000));
   let hitInfo = null;

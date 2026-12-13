@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {
   detectPlatform, browserCandidates, pickBrowser, sessionLadder, grantedFeatures, UA_TRAP,
   classifySessionError, ladderShouldContinue, sessionErrorHint, withTimeout, arBackgroundFor,
-  featureProbe, referenceSpaceFor, placementPlan, viewerOffsetPlacement, inputPlan, perfPolicy, handleRect, hitHandle,
+  featureProbe, referenceSpaceFor, placementPlan, viewerOffsetPlacement, inputPlan, perfPolicy, handleRect, hitHandle, needsUserActivation,
 } from '../webxr/candy-device.js';
 
 let pass = 0, fail = 0;
@@ -162,6 +162,15 @@ eq(perfPolicy({ params: { particles: '99' } }).particle, 2, '离谱值夹到 2')
 eq(perfPolicy({ params: { particles: '0' } }).particle, 1, '0/负数视为无效，回基线');
 eq(perfPolicy({ params: { particles: 'abc' } }).particleExplicit, false, '非数字不当作显式声明');
 
+
+console.log('\n用户手势判定（Quest 浏览器实测的 requires user activation）');
+{
+  ok(needsUserActivation("Failed to execute 'requestSession' on 'XRSystem': The requested session requires user activation.") === true, 'Quest 真机那条错误能识别成「要先点一下」');
+  ok(needsUserActivation('requestSession: user gesture is required') === true, '另一措辞也识别');
+  ok(needsUserActivation('Failed to execute requestSession: already active') === false, '已有会话 ≠ 要手势（否则会被误引导去点按钮）');
+  ok(needsUserActivation(null) === false && needsUserActivation(undefined) === false, '空消息不炸');
+  ok(sessionErrorHint('activation').includes('点'), '提示文案给出了可执行动作');
+}
 
 console.log('\n重定位把手几何 + VR 绝对高度');
 {
