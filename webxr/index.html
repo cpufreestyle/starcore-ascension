@@ -746,20 +746,29 @@ const _rq = new URLSearchParams(location.search);
 const ROLL_DEAD = (Math.max(0, Number(_rq.get('rolldead') ?? 4)) * Math.PI) / 180;
 const ROLL_GAIN = Math.max(0.2, Math.min(3, Number(_rq.get('rollgain') ?? 1)));
 const ROLL_SIGN = _rq.get('rollsign') === '1' ? 1 : -1;
-const _rF = new THREE.Vector3(), _rU = new THREE.Vector3(), _rR = new THREE.Vector3(), _rT = new THREE.Vector3();
+const _rF = new THREE.Vector3(), _rX = new THREE.Vector3(), _rT = new THREE.Vector3();
 const _rollQ = new THREE.Quaternion();
 const wrapPi = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-function rollAngle(q) {                       // 绕自身 -Z（射线方向）的滚转角
+/* 转角度用什么输入？先试的是"绕射线自身轴的滚转"，结果朝下指时失效：
+   棋盘摆在桌面上，玩家自然朝下指着它 —— 此时射线≈世界竖直轴，滚转参考系
+   退化（旧代码直接 return 0，等于整个通道被关掉）。
+   改用"水平面朝向角(heading)"：按姿态自动挑一条水平投影更稳的轴 ——
+     射线接近竖直(|fwd.y|>0.6) → 用局部 X 轴（手柄侧向，此时它是水平的）
+     否则 → 用射线本身
+   两条轴都投影到水平面取 atan2，得到与姿态无关的连续转角。 */
+function twistPose(q) {
   _rF.set(0, 0, -1).applyQuaternion(q);
-  _rU.set(0, 1, 0).applyQuaternion(q);
-  _rT.copy(_upAxis).addScaledVector(_rF, -_upAxis.dot(_rF));
-  if (_rT.lengthSq() < 1e-6) return 0;        // 指向正上/正下时滚转无定义
-  _rT.normalize();
-  _rR.crossVectors(_rT, _rF).normalize();
-  return Math.atan2(_rU.dot(_rR), _rU.dot(_rT));
+  _rX.set(1, 0, 0).applyQuaternion(q);
+  const useX = Math.abs(_rF.y) > 0.6;
+  const v = useX ? _rX : _rF;
+  _rT.set(v.x, 0, v.z);
+  const len = Math.hypot(_rT.x, _rT.z);
+  if (len < 0.08) return null;        // 该轴几乎竖直，heading 不可靠 → 本帧不转
+  return { ang: Math.atan2(_rT.z, _rT.x), mode: useX ? 'x-axis' : 'ray', tilt: +_rF.y.toFixed(2) };
 }
-function applyRoll(curRoll) {
-  const dr = wrapPi(curRoll - xrState.pressRoll) * ROLL_GAIN * ROLL_SIGN;
+function applyRoll(cur) {
+  if (cur == null || xrState.pressRoll == null) return false;
+  const dr = wrapPi(cur - xrState.pressRoll) * ROLL_GAIN * ROLL_SIGN;
   if (Math.abs(dr) < ROLL_DEAD) return false;
   xrState.off.yaw = wrapPi(xrState.yaw0 + dr);
   return true;
@@ -1217,8 +1226,13 @@ for (let i = 0; i < 2; i++) {
       xrState.grab.x = xrState.grab.z = 0;
     }
     xrState.pressHit = { x: _hitP.x, z: _hitP.z };   // 起点：与当前交点比出死区
-    xrState.pressRoll = rollAngle(_rollQ.setFromRotationMatrix(c.matrixWorld));
+    const tp = twistPose(_rollQ.setFromRotationMatrix(c.matrixWorld));
+    xrState.pressRoll = tp ? tp.ang : null;
     xrState.yaw0 = xrState.off.yaw;
+    // 真机姿态诊断：把手柄实际轴向回报一次，方向/退化与否不再靠推断
+    _rF.set(0, 0, -1).applyQuaternion(_rollQ.setFromRotationMatrix(c.matrixWorld));
+    probeEvt('twist_press', { mode: tp ? tp.mode : 'unstable', ang: tp ? +(tp.ang * 180 / Math.PI).toFixed(1) : null,
+      fwd: [+_rF.x.toFixed(2), +_rF.y.toFixed(2), +_rF.z.toFixed(2)], dead: +(ROLL_DEAD * 180 / Math.PI).toFixed(1) });
     xrState.dragging = false;
     xrState.dragReported = false; xrState.rollReported = false;
     xrState.dragUsed[i] = false;
@@ -1962,8 +1976,8 @@ renderer.setAnimationLoop((t) => {
             probeEvt('drag_apply', { ctl: xrState.dragCtl, x: +xrState.off.x.toFixed(3), z: +xrState.off.z.toFixed(3) });
           }
         }
-        // 手腕绕射线自身轴拧 → 棋盘转角度（与平移解耦，见 rollAngle 注释）
-        if (applyRoll(rollAngle(_rollQ.setFromRotationMatrix(dc.matrixWorld))) && !xrState.rollReported) {
+        // 手柄在水平面内转向（heading 变化）→ 棋盘转角度；朝下指桌面时走局部 X 轴
+        if (applyRoll((() => { const t = twistPose(_rollQ.setFromRotationMatrix(dc.matrixWorld)); return t ? t.ang : null; })()) && !xrState.rollReported) {
           xrState.rollReported = true;
           probeEvt('roll_apply', { ctl: xrState.dragCtl, yaw: +(xrState.off.yaw * 180 / Math.PI).toFixed(1) });
         }
@@ -2140,7 +2154,7 @@ if (new URLSearchParams(location.search).get('debug')) {
     gw: { snap: (a, b, off) => GW.snap(...a, ...b, off ?? xrState.off), delta: (s, a, b, o) => GW.delta(s, ...a, ...b, o) },
     device: () => XR_DEVICE,
     gwActive: () => !!xrState.gw,
-    rollOf: (x, y, z, w) => rollAngle(new THREE.Quaternion(x, y, z, w)),
+    rollOf: (x, y, z, w) => { const t = twistPose(new THREE.Quaternion(x, y, z, w)); return t ? { ang: t.ang, mode: t.mode, tilt: t.tilt } : null; },
     simTwist: (dRad, dx, dz) => {
       boardBase(_tmpBPos, _tmpBQ);
       xrState.pressHit = { x: _tmpBPos.x + xrState.off.x, z: _tmpBPos.z + xrState.off.z };
