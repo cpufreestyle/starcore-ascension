@@ -167,6 +167,7 @@ async function enterXR(mode) {
     xrState.hitTestSource = null; xrState.anchor = null; xrState.fallbackPlace = false;
     // 退出会话时清掉调整态与面板，否则下次进入会带着上次的偏移和可见性
     xrState.adjust = false; xrState.dragging = false; xrState.dragCtl = -1;
+    xrState.pressHit = null; xrState.dragUsed = [false, false];
     if (xrState.hands) { xrState.hands[0] = false; xrState.hands[1] = false; }
     xrState.gw = null;
     if (typeof resetAdjust === 'function') resetAdjust();
@@ -731,6 +732,27 @@ const GW = {
   },
 };
 const MOVE_CLAMP = 1.2;   // 单指拖拽同样限幅：掠射角下射线交点会飞到几十米外
+/* 直接拖棋盘的死区：按住后位移小于它算「点按」（选核/合成），大于才提升为「搬棋盘」。
+   阈值可按 URL ?dead=0.08 现场调，头显上手感不对不用等我改代码。 */
+const DRAG_DEAD = Math.max(0.02, Number(new URLSearchParams(location.search).get('dead') ?? 0.05));
+xrState.pressHit = null;
+xrState.dragUsed = [false, false];
+
+/* 拖拽推进（抽成函数：帧循环与调试钩子共用同一份逻辑，便于真机前先在桌面证伪） */
+function dragStep(hx, hz) {
+  if (!xrState.pressHit) return false;
+  if (!xrState.dragging) {
+    if (Math.hypot(hx - xrState.pressHit.x, hz - xrState.pressHit.z) < DRAG_DEAD) return false;
+    xrState.dragging = true;
+    if (xrState.dragCtl >= 0) xrState.dragUsed[xrState.dragCtl] = true;   // 抑制本次点按，别顺手合成
+    probeEvt('drag_begin', { ctl: xrState.dragCtl, dead: DRAG_DEAD });
+  }
+  boardBase(_tmpBPos, _tmpBQ);
+  const cl = (v) => Math.max(-MOVE_CLAMP, Math.min(MOVE_CLAMP, v));
+  xrState.off.x = cl(hx - _tmpBPos.x + xrState.grab.x);
+  xrState.off.z = cl(hz - _tmpBPos.z + xrState.grab.z);
+  return true;
+}
 
 const STEP_YAW = Math.PI / 12, STEP_H = 0.05;
 addAdjBtn('⟲', '#bfe4ff', 0, 0, () => { xrState.off.yaw -= STEP_YAW; applyBoardTransform(); });
@@ -746,7 +768,7 @@ function toggleAdjust(on) {
   if (on && !xrState.placed) { toast('先把棋盘放置到平面上，再进调整'); return; }
   xrState.adjust = on;
   adjPanel.visible = on;
-  if (on) { toast('双手按住扳机抓棋盘：平移=移动 · 拧=旋转 · 张开=缩放；单指可拖，按钮微调'); clearSelection(); }
+  if (on) { toast('直接拖：按住扳机搬棋盘 · 双手按住=抓握(移动/旋转/缩放) · 按钮只做微调'); clearSelection(); }
 }
 
 // UI 命中测试：three 的 Raycaster 不会因为父节点隐藏就跳过子节点，
@@ -1130,7 +1152,8 @@ for (let i = 0; i < 2; i++) {
   controllers.push(c);
   c.addEventListener('select', () => {
     SFX.ensure();   // XR select 同样是用户手势，兜底解锁 AudioContext
-    probeEvt('select', { mode: xrState.mode, placed: xrState.placed, adjust: xrState.adjust });
+    probeEvt('select', { mode: xrState.mode, placed: xrState.placed, adjust: xrState.adjust, dragged: !!xrState.dragUsed[i] });
+    if (xrState.dragUsed[i]) { xrState.dragUsed[i] = false; return; }  // 这一下是「搬棋盘」，不是点按
     const ui = pickUI(c);
     if (ui) { ui.run(); return; }
     if (xrState.adjust) return;   // 调整模式下点按不触发合成，避免误合
@@ -1140,16 +1163,17 @@ for (let i = 0; i < 2; i++) {
     else probeEvt('pick_miss', rayDiag(c));
   });
   c.addEventListener('selectstart', () => {
-    if (!xrState.adjust || !xrState.placed) return;
-    if (pickUI(c)) return;          // 点的是按钮，不是拖棋盘
     xrState.hands[i] = true;
+    /* 不再要求先进「调整」模式：按住棋盘直接拖就能搬 —— 按钮只留作微调/旋转/复位。 */
+    if (!xrState.placed) return;
+    if (pickUI(c)) { xrState.dragCtl = -1; return; }   // 点的是按钮，不是拖棋盘
     if (xrState.hands[0] && xrState.hands[1]) {
       // 第二只手也按下 → 升级为双手抓握。此刻快照（含现有 off），
       // 之后每帧都是"绝对增量"，不会累积漂移，也不会因抖动越拉越远。
       const [h0, h1] = handPositions();
       if (h0 && h1) {
         xrState.gw = GW.snap(h0.x, h0.y, h0.z, h1.x, h1.y, h1.z, xrState.off);
-        xrState.dragging = false;
+        xrState.dragging = false; xrState.dragCtl = -1; xrState.pressHit = null;
         probeEvt('grab_twist', {});
         return;
       }
@@ -1165,8 +1189,10 @@ for (let i = 0; i < 2; i++) {
     } else {
       xrState.grab.x = xrState.grab.z = 0;
     }
-    xrState.dragging = true;
+    xrState.pressHit = { x: _hitP.x, z: _hitP.z };   // 起点：与当前交点比出死区
+    xrState.dragging = false;
     xrState.dragReported = false;
+    xrState.dragUsed[i] = false;
     xrState.dragCtl = i;      // 关键：拖拽必须由"真正按下扳机的那只手"驱动，见帧循环
   });
   c.addEventListener('selectend', () => {
@@ -1885,30 +1911,24 @@ renderer.setAnimationLoop((t) => {
     // 双手 Grab & Twist：中点=移动(含升降)、连线角=旋转、间距=缩放。
     // 手位置走 handPositions() —— 裸手 wrist 关节与手柄 grip 同一入口，
     // pinch 按住不松 = selectstart 持续态（MDN/Quest 行为一致），手势零特判。
-    if (xrState.adjust && xrState.gw) {
+    if (xrState.gw) {
       const [h0, h1] = handPositions();
       if (h0 && h1) {
         const d = GW.delta(xrState.gw, h0.x, h0.y, h0.z, h1.x, h1.y, h1.z);
         xrState.off.x = d.x; xrState.off.y = d.y; xrState.off.z = d.z;
         xrState.off.yaw = d.yaw; xrState.off.scale = d.scale;
       }
-    } else if (xrState.adjust && xrState.dragging) {
+    } else if (xrState.dragCtl >= 0) {
       boardBase(_tmpBPos, _tmpBQ);
       dragPlane.setFromNormalAndCoplanarPoint(_upAxis, _tmpBPos);
-      /* 原写法是"取数组里第一个 visible 的控制器"——两个手柄都在追踪时
-         controllers[0] 恒先命中，于是右手按扳机却用左手射线算位移：
-         棋盘由静止的那只手驱动，表现为"按住拖动完全没反应"。
-         改成明确用 selectstart 记录下来的那只手。 */
+      /* 只认 selectstart 记下的那只手：两个手柄都在追踪时若"取第一个 visible"，
+         controllers[0]（左手）恒先命中，右手按扳机却用静止的左手射线算位移 —— 
+         表现就是"按住拖动完全没反应"。 */
       const dc = controllers[xrState.dragCtl];
       if (dc && dc.visible && xrState.hands[xrState.dragCtl]) {
-        const c = dc;
-        setRayFrom(c);
+        setRayFrom(dc);
         if (raycaster.ray.intersectPlane(dragPlane, _hitP)) {
-          const cl = (v) => Math.max(-MOVE_CLAMP, Math.min(MOVE_CLAMP, v));
-          // 限幅：射线与平面近掠射时交点在几十米外，不设限棋盘会"瞬移"
-          xrState.off.x = cl(_hitP.x - _tmpBPos.x + xrState.grab.x);
-          xrState.off.z = cl(_hitP.z - _tmpBPos.z + xrState.grab.z);
-          if (!xrState.dragReported) {          // 每次按住只回报一次，避免刷屏
+          if (dragStep(_hitP.x, _hitP.z) && !xrState.dragReported) {  // 每次按住只回报一次
             xrState.dragReported = true;
             probeEvt('drag_apply', { ctl: xrState.dragCtl, x: +xrState.off.x.toFixed(3), z: +xrState.off.z.toFixed(3) });
           }
@@ -2085,6 +2105,16 @@ if (new URLSearchParams(location.search).get('debug')) {
     gw: { snap: (a, b, off) => GW.snap(...a, ...b, off ?? xrState.off), delta: (s, a, b, o) => GW.delta(s, ...a, ...b, o) },
     device: () => XR_DEVICE,
     gwActive: () => !!xrState.gw,
+    simDrag: (dx, dz) => {
+      boardBase(_tmpBPos, _tmpBQ);
+      xrState.pressHit = { x: _tmpBPos.x + xrState.off.x, z: _tmpBPos.z + xrState.off.z };
+      xrState.grab.x = 0; xrState.grab.z = 0;
+      xrState.dragging = false; xrState.dragUsed = [false, false];
+      xrState.dragCtl = 0; xrState.hands[0] = true;
+      const moved = dragStep(xrState.pressHit.x + dx, xrState.pressHit.z + dz);
+      return { moved, dead: DRAG_DEAD, off: { x: +xrState.off.x.toFixed(4), z: +xrState.off.z.toFixed(4) },
+               suppressTap: xrState.dragUsed.slice(), dragging: xrState.dragging };
+    },
     dragState: () => ({ ctl: xrState.dragCtl, dragging: xrState.dragging, hands: xrState.hands.slice(), adj: xrState.adjust, vis: controllers.map(c => !!c.visible) }),
     // 手势接线的桌面全链路验证：模拟两手坐标走 snap→(帧循环 delta)→off→变换
     handSim(a, b) {
