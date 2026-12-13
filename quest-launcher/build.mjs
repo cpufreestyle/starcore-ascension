@@ -104,6 +104,10 @@ for (const t of TARGETS) {
         <category android:name="android.intent.category.INFO" />
       </intent-filter>
     </activity>
+    <!-- Quest 启动器按这个元数据决定「普通应用」还是「未知来源」：
+         没有它，图标只进 应用库 → 未知来源，且首次拉起弹非官方确认框。 -->
+    <meta-data android:name="com.oculus.supportedDevices" android:value="all" />
+    <meta-data android:name="com.oculus.hardware.required" android:value="false" />
   </application>
 </manifest>
 `);
