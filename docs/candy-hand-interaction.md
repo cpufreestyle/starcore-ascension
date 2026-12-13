@@ -28,7 +28,7 @@ optionalFeatures: ['hit-test', 'anchors', 'dom-overlay', 'hand-tracking']   // a
 optionalFeatures: ['local-floor', 'hand-tracking']                          // vr
 ```
 
-关节读取用 `XRHand`（`hand.get(jointName)` + `frame.getJointPose`），25 个关节名见 `JOINT_NAMES`。
+关节读取用 `XRHand`（`hand.get(jointName)` + `frame.getJointPose`），规范共 25 个关节，页面 `JOINT_NAMES` 取其中 21 个（未读四指的 `phalanx-intermediate`，本模块的数学用不到它）。
 **世界坐标 → `boardRoot` 局部坐标**后才进判定层，所以棋盘被 hit-test 锚定、缩放、旋转后手势仍然对得上格子。
 
 ## 验证状态（截至 2026-12-10）

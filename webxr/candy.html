@@ -48,13 +48,23 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { CandyGame } from './candy-engine.js';
 import { createFx } from './candy-fx.js';
-import { createHandController, pinchStrength } from './candy-hand.js';
+import { createHandController, pinchStrength, pinchPoint } from './candy-hand.js';
 import {
   detectPlatform, sessionLadder, grantedFeatures, featureProbe, referenceSpaceFor,
   placementPlan, viewerOffsetPlacement, inputPlan, perfPolicy, arBackgroundFor,
   classifySessionError, ladderShouldContinue, sessionErrorHint, withTimeout,
   handleRect, hitHandle,
 } from './candy-device.js';
+/* xr-orient 走动态 import，不是风格问题：主仓那份 service worker 当前被并行会话的未提交
+   改动占着，我没法把新文件加进离线预缓存清单——静态 import 会让「装过旧版 + 离线首开」直接
+   整页白屏（模块图断链）。拿不到就降级：照常换糖，只是不做姿态操控，并上报一条 orient_missing。 */
+let createOrientGrab = null, createMoveGrab = null, handFrame = null, poseReport = null, qangleDeg = null, boardHit = null;
+let ORIENT_OK = false;
+try {
+  const M = await import('./xr-orient.js');
+  ({ createOrientGrab, createMoveGrab, handFrame, poseReport, qangleDeg, boardHit } = M);
+  ORIENT_OK = true;
+} catch (e) { setTimeout(() => { try { new Image().src = '../__xrev?n=orient_missing&d=' + encodeURIComponent(JSON.stringify({ msg: String((e && e.message) || e).slice(0, 90) })); } catch (_) {} }, 0); }
 
 /* 数值真源：design/candy.shared.json —— 规则引擎也读它 */
 const ASSET_V = 2;   // 改了 assets/web 里的 GLB 就 +1，并同步 sw.js 的 CANDY_ASSET_V
@@ -267,6 +277,69 @@ function buildXrButtons() {
   });
 }
 buildXrButtons();
+
+/* ---------- 棋盘姿态操控（旋转 + 搬动）：手柄与手势共用 xr-orient ----------
+   为什么不投影到水平面：那样只能产出偏航（z 轴/俯仰被数学本身抹掉），
+   而且朝下指着桌面时参考系退化 = 完全转不动（星核页两次翻车的原因）。
+   改成附着式：握住瞬间记下「手在棋盘系里的相对姿态 O = qinv(H0)·B0」，
+   每帧 B = H·O。三轴全覆盖，无退化轴，起手不跳。 */
+const QS = new URLSearchParams(location.search);
+const ORIENT = {
+  gain: Number(QS.get('rollgain') || 1),                 // 手小角度转不动时可 >1
+  dead: Number(QS.get('rolldead') || 0.4),               // 度：关节噪声不该让棋盘抖
+  maxTilt: QS.get('tiltmax') === null ? 65 : Number(QS.get('tiltmax')),  // 超过就没法玩了
+  move: QS.get('lockmove') !== 'free',                   // 默认锁水平面（桌面上玩）
+};
+const ctrlPose = [renderer.xr.getController(0), renderer.xr.getController(1)];
+ctrlPose.forEach((c, i) => { c.userData.idx = i; scene.add(c); });
+const arrQ = (q) => [q.x, q.y, q.z, q.w];
+/* 边界统一：页面内部传 THREE 对象，探针/测试可能传数组或 {x,y,z,w}。
+   不转换就会把三元组喂给 qnorm —— 那会静默算出错误姿态，比抛错更坏。 */
+const toQ = (q) => (Array.isArray(q) ? q : [q.x, q.y, q.z, q.w]);
+const toV = (v) => (Array.isArray(v) ? v : [v.x, v.y, v.z]);
+const grabBySrc = new Map();
+/** 找到该控制器索引对应的 inputSource（WebXR 不保证 handedness 顺序，只能反查） */
+function ctrlIdxOf(i) {
+  const s = renderer.xr.getSession();
+  if (!s) return null;
+  const list = [...s.inputSources].filter((x) => x.gamepad || x.targetRayMode === 'tracked-pointer');
+  return list[i] || null;
+}
+const arrV = (v) => [v.x, v.y, v.z];
+let grab = null;   // { kind, idx, orient, mover, lastReport }
+
+function beginGrab(kind, idx, ptrQuat, ptrPos) {
+  if (!ORIENT_OK || !ptrQuat || !ptrPos) return false;
+  grab = {
+    kind, idx,
+    orient: createOrientGrab({ boardQuat: arrQ(boardRoot.quaternion), ptrQuat: toQ(ptrQuat), gain: ORIENT.gain, deadDeg: ORIENT.dead, maxTiltDeg: ORIENT.maxTilt }),
+    mover: createMoveGrab({ boardPos: arrV(boardRoot.position), ptrPos: toV(ptrPos), lockY: ORIENT.move }),
+    started: performance.now(), applied: 0,
+  };
+  probeEvt('orient_grab', { kind, idx, pose: poseReport(arrQ(boardRoot.quaternion)) });
+  toast('已握住棋盘：转手腕/换手角度即旋转，拖动即搬移');
+  return true;
+}
+function endGrab() {
+  if (!grab) return;
+  probeEvt('orient_release', { kind: grab.kind, applied: grab.applied, pose: poseReport(arrQ(boardRoot.quaternion)), heldMs: Math.round(performance.now() - grab.started) });
+  grab = null;
+  boardRoot.updateMatrixWorld(true);   // 松手后立刻可用，别让取格射线读到上一帧的姿态
+}
+/** 每帧把当前指针姿态喂给抓取通道；姿态变了才写回，并显式刷新世界矩阵 */
+function applyGrab(ptrQuat, ptrPos) {
+  if (!grab || !ptrQuat || !ptrPos) return false;
+  const r = grab.orient.apply(toQ(ptrQuat));
+  const mv = grab.mover.apply(toV(ptrPos));
+  if (r.changed) { boardRoot.quaternion.set(r.quat[0], r.quat[1], r.quat[2], r.quat[3]); grab.applied++; }
+  if (mv.changed) { boardRoot.position.set(mv.pos[0], mv.pos[1], mv.pos[2]); grab.applied++; }
+  if (r.changed || mv.changed) boardRoot.updateMatrixWorld(true);
+  if (grab.applied && performance.now() - (grab.lastReport || 0) > 2000) {
+    grab.lastReport = performance.now();
+    probeEvt('orient_apply', { ...poseReport(arrQ(boardRoot.quaternion)), applied: grab.applied });
+  }
+  return r.changed || mv.changed;
+}
 
 /* hit-test 放置环 */
 const reticle = new THREE.Mesh(
@@ -609,6 +682,7 @@ function pickHandle(nx, ny) {
   return raycaster.intersectObject(handleMesh, false).length > 0;
 }
 function onTap(nx, ny) {
+  if (grab) return;                                        // 正握着棋盘时不落到格子上（桌面/触摸同一条路径）
   if (xrState.mode === 'ar' && !xrState.placed) return;   // 未放置先放置
   const cell = pickCell(nx, ny);
   if (cell) { tapCell(cell); return; }
@@ -625,8 +699,26 @@ addEventListener('pointerdown', (e) => {
 renderer.xr.addEventListener('sessionstart', () => {
   const session = renderer.xr.getSession();
   for (const input of session.inputSources || []) { /* 空间点击统一走 select */ }
-  session.addEventListener('squeeze', () => startReposition('squeeze'));
+  // 握持键按下 = 抓住棋盘（由“真正按住的那只手”驱动，避免左右手互相抢）
+  session.addEventListener('squeeze', (ev) => {
+    const src = ev.target && ev.target.inputSource;
+    const idx = src && ctrlPose.findIndex((c, i) => ctrlIdxOf(i) === src);
+    const use = idx >= 0 ? idx : 0;
+    if (!beginGrab('controller', use, arrQ(ctrlPose[use].quaternion), arrV(ctrlPose[use].position))) {
+      startReposition('squeeze');   // 还没就位（控制器姿态未更新）时退回重定位，不要静默失败
+    }
+  });
+  session.addEventListener('squeezestart', (ev) => {
+    const src = ev.target && ev.target.inputSource;
+    if (src) grabBySrc.set(src, true);
+  });
+  session.addEventListener('squeezeend', (ev) => {
+    const src = ev.target && ev.target.inputSource;
+    if (src) grabBySrc.delete(src);
+    endGrab();
+  });
   session.addEventListener('select', (ev) => {
+    if (grab) return;                                  // 正握着棋盘时，扳机不落到格子上
     if (xrState.mode === 'ar' && !xrState.placed) { placeNow('select'); return; }   // 命中环有就用，没有按视线前方放
     const ctrl = ev.target && ev.target.inputSource;
     if (ctrl && ctrl.targetRaySpace) {
@@ -766,6 +858,14 @@ function toLocalJoints(worldJoints) {
 function driveHandWorld(slot, worldJoints) {
   const joints = worldJoints ? toLocalJoints(worldJoints) : null;
   slot.pinch = joints ? pinchStrength(joints) : 0;
+  slot.lastWorldJoints = worldJoints || null;
+  /* 每帧跟随写在这里而不是 sampleHands 里：注入式测试走的也是这条路径，
+     放 sampleHands 就得等真 XR 帧，「测的」和「跑的」就不是同一段代码了。 */
+  if (grab && grab.kind === 'hand' && grab.slot === slot) {
+    const pp = worldJoints && pinchPoint(worldJoints), hf = worldJoints && handFrame(worldJoints);
+    if (!pp || !hf) endGrab();
+    else { applyGrab(toQ(hf.quat), toV(pp)); if (slot.pinch < 0.34) endGrab(); }
+  }
   if (joints) {
     const t = joints['index-finger-tip'], b = joints['thumb-tip'];
     if (t && b) {
@@ -797,7 +897,20 @@ function readJoints(frame, refSpace, src, slot) {
 
 function onHandIntents(src, slot, intents, frame) {
   for (const ev of intents) {
-    if (ev.type === 'grab' && !ev.cell && hitHandle(ev.local, HANDLE)) { startReposition('hand'); continue; }
+    /* 捏在盘面但没捏到糖 → 握住棋盘本身（姿态直驱，含三轴旋转）。
+       原先这里只在「压在把手上」时触发重定位，等于手势只能平移、转不了角度。 */
+    if (ev.type === 'grab' && !ev.cell) {
+      const wj = slot.lastWorldJoints;
+      const pp = wj && pinchPoint(wj), hf = wj && handFrame(wj);
+      /* 手的容差放宽：指腹落在格子上本来就是「抓糖」，抓棋盘只能捏到糖块之间的空隙与板边。
+         用默认 0.06 边距的话可用区域只剩 6cm 宽，实测几乎捏不到——所以这里给到 0.25m。 */
+      if (ORIENT_OK && ev.local && boardHit({ x: ev.local.x, y: 0, z: ev.local.z }, { grid: GRID, cellMeters: CELL, margin: 0.25 }) && pp && hf) {
+        if (!beginGrab('hand', null, toQ(hf.quat), toV(pp))) return;
+        grab.slot = slot;
+      } else if (hitHandle(ev.local, HANDLE)) { startReposition('hand'); }
+      continue;
+    }
+    if (ev.type === 'release' && grab && grab.kind === 'hand' && grab.src === src) { endGrab(); }
     if (ev.type === 'grab') {
       if (ev.cell) {
         probeEvt('pinch_grab', { cell: ev.cell });
@@ -945,6 +1058,11 @@ renderer.setAnimationLoop((t, frame) => {
     } else reticle.visible = false;
   }
   if (frame) xrState.lastFrame = frame;
+  /* 手柄握住期间每帧驱动（控制器姿态由 WebXRManager 更新） */
+  if (grab && grab.kind === 'controller') {
+    const c = ctrlPose[grab.idx] || ctrlPose[0];
+    if (c && c.visible) applyGrab(arrQ(c.quaternion), arrV(c.position));
+  }
   // 没有 hit-test 的运行时（PICO 型）：会话起来就自动摆，别停在「隐藏棋盘等点击」的死状态
   if (xrState.mode === 'ar' && !xrState.placed && xrState.placement.autoPlace &&
       xrState.lastFrame && performance.now() - xrState.placedAt > 250) placeNow('auto');
@@ -1035,6 +1153,7 @@ if (new URLSearchParams(location.search).get('debug') === '1') {
   window.__candyDebug = {
     game, candyMesh, keyOf, fx, renderer, xrState, boardRoot, reticle, placeNow,
     startReposition, HANDLE, handleMesh, hitHandle,
+    get grab() { return grab; }, beginGrab, endGrab, applyGrab, ORIENT, ctrlPose, boardHit,
     probes: () => PROBE_BUF.slice(),
     /** 无头显时验兜底放置：塞一个「视线姿态」进去，让真·渲染循环自己走自动放置那条分支 */
     fakeViewerPose(eye, target) {

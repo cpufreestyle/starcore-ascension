@@ -1,6 +1,6 @@
 /* 手势 tracking 纯逻辑层（无 three / 无 DOM，可在 Node 直接单测）
  *
- * WebXR 的 XRHand 只给 25 个关节坐标，「捏合」要自己从关节距离推出来。
+ * WebXR 的 XRHand 只给关节坐标（规范 25 个，页面取 21 个），「捏合」要自己从关节距离推出来。
  * 这里把所有判定做成纯函数：喂进关节坐标，吐 Out 意图（选中 / 拖动 / 释放）。
  * 接线层（candy.html）只负责每帧把 frame.getJointPose() 的结果搬进来。
  *
@@ -103,6 +103,34 @@ export function pinchPoint(joints) {
   return scale(add(t, i), 0.5);
 }
 
+/** 直触投影的分类结果：区分「够不着」与「这里就是没格子」——
+   这两者在兜底策略上必须不同，见 pickCellWithRay。 */
+export function pointProbe(pt, board, grid, cellMeters, maxPickHeight = 0.18) {
+  if (!pt) return { cell: null, why: 'invalid' };
+  const dy = pt.y - board.y;
+  if (dy < -maxPickHeight || dy > maxPickHeight) return { cell: null, why: 'high' };   // 手抬太高 → 该用指向射线
+  const half = (grid - 1) / 2;
+  const hx = pt.x - board.x, hz = pt.z - board.z;
+  const c = Math.round(hx / cellMeters + half), r = Math.round(hz / cellMeters + half);
+  if (r < 0 || c < 0 || r >= grid || c >= grid) return { cell: null, why: 'outside' };
+  if (Math.abs(hx - (c - half) * cellMeters) > cellMeters * 0.62) return { cell: null, why: 'outside' };
+  if (Math.abs(hz - (r - half) * cellMeters) > cellMeters * 0.62) return { cell: null, why: 'outside' };
+  return { cell: { r, c }, why: 'ok' };
+}
+
+/**
+ * 选格：捏合点直触优先；**只有「手抬太高、够不着」时才退回掌心射线**。
+ * 旧写法是 `pointToCell(...) || rayToCell(...)`，把「这里没格子」也当成失败去兜底——
+ * 于是手平放在板边想抓棋盘时，掌心的射线会替用户选中一颗它根本没碰的糖，
+ * 结果棋盘永远抓不住（真机上表现为「一捏就换了别的糖」）。
+ */
+export function pickCellWithRay(joints, board, grid, cellMeters, opts = {}) {
+  const direct = pointProbe(pinchPoint(joints), board, grid, cellMeters, opts.maxPickHeight);
+  if (direct.why === 'ok') return direct.cell;
+  if (direct.why !== 'high') return null;               // 够得着但没格子 → 就是不落在糖上
+  return rayToCell(aimRay(joints), board, grid, cellMeters);
+}
+
 /** 把一点投影到棋盘面，得到格坐标。高度超出抓取窗口（手抬太高）算没碰到。 */
 export function pointToCell(pt, board, grid, cellMeters, maxPickHeight = 0.18) {
   if (!pt) return null;
@@ -153,7 +181,7 @@ export function createHandController({ grid = 8, cellMeters = 0.15, onCursor } =
   let grabbed = null;          // {cell, from}
   const board = { x: 0, y: 0, z: 0 };
   // 主路径：捏合点直触投影（桌面 MR 最自然）；手抬太高时退回指向射线
-  const cellOf = (j) => pointToCell(pinchPoint(j), board, grid, cellMeters) || rayToCell(aimRay(j), board, grid, cellMeters);
+  const cellOf = (j) => pickCellWithRay(j, board, grid, cellMeters);
   /* 捏合点在棋盘面上的局部坐标（可能落在网格外）。页面用它判「压在重定位把手上」——
      没有这个字段，手就永远只能换糖、没法搬棋盘。 */
   const localOf = (j) => { const p = pinchPoint(j); return p ? { x: p.x - board.x, z: p.z - board.z } : null; };
