@@ -67,7 +67,8 @@ try {
 } catch (e) { setTimeout(() => { try { new Image().src = '../__xrev?n=orient_missing&d=' + encodeURIComponent(JSON.stringify({ msg: String((e && e.message) || e).slice(0, 90) })); } catch (_) {} }, 0); }
 
 /* 数值真源：design/candy.shared.json —— 规则引擎也读它 */
-const ASSET_V = 2;   // 改了 assets/web 里的 GLB 就 +1，并同步 sw.js 的 CANDY_ASSET_V
+const BUILD = 'orient-1213';   // 版本钢印：真机上「到底跑的是不是最新页」以前只能靠猜，
+const ASSET_V = 2;             // 而旧 PWA 壳正是「旋转还是不行」的头号嫌疑（缓存里根本没有这段代码）   // 改了 assets/web 里的 GLB 就 +1，并同步 sw.js 的 CANDY_ASSET_V
 /* 数值真源。加超时重试：PICO/Quest 上 service worker 命中偶尔会「永不返回」
    （模拟器实测：force-stop 后旧缓存条目卡住 shared.json，页面停在 0/11）。
    同一 URL 重试两次（先绕过 HTTP 缓存，再打散缓存键），拿到的仍是真源本身，不内嵌副本。 */
@@ -290,33 +291,31 @@ const ORIENT = {
   maxTilt: QS.get('tiltmax') === null ? 65 : Number(QS.get('tiltmax')),  // 超过就没法玩了
   move: QS.get('lockmove') !== 'free',                   // 默认锁水平面（桌面上玩）
 };
-const ctrlPose = [renderer.xr.getController(0), renderer.xr.getController(1)];
+/* 关键：不能按索引反查控制器。Quest 开着手 tracking 时，inputSource 列表里**手也占槽**，
+   而 three 的 getController(i) 是按注册顺序绑定的 —— 于是 getController(0) 可能是一只手
+   （永远 visible=false），每帧 applyGrab 直接被跳过，真机表现就是「按握持键毫无反应」。
+   改成把 squeeze 挂在控制器对象上、直接握住那个对象本身。 */
+const ctrlPose = [0, 1, 2, 3].map((i) => renderer.xr.getController(i));
 ctrlPose.forEach((c, i) => { c.userData.idx = i; scene.add(c); });
 const arrQ = (q) => [q.x, q.y, q.z, q.w];
 /* 边界统一：页面内部传 THREE 对象，探针/测试可能传数组或 {x,y,z,w}。
    不转换就会把三元组喂给 qnorm —— 那会静默算出错误姿态，比抛错更坏。 */
 const toQ = (q) => (Array.isArray(q) ? q : [q.x, q.y, q.z, q.w]);
 const toV = (v) => (Array.isArray(v) ? v : [v.x, v.y, v.z]);
-const grabBySrc = new Map();
-/** 找到该控制器索引对应的 inputSource（WebXR 不保证 handedness 顺序，只能反查） */
-function ctrlIdxOf(i) {
-  const s = renderer.xr.getSession();
-  if (!s) return null;
-  const list = [...s.inputSources].filter((x) => x.gamepad || x.targetRayMode === 'tracked-pointer');
-  return list[i] || null;
-}
+
 const arrV = (v) => [v.x, v.y, v.z];
 let grab = null;   // { kind, idx, orient, mover, lastReport }
 
-function beginGrab(kind, idx, ptrQuat, ptrPos) {
+function beginGrab(kind, ctrlOrIdx, ptrQuat, ptrPos) {
   if (!ORIENT_OK || !ptrQuat || !ptrPos) return false;
+  const ctrl = (ctrlOrIdx && typeof ctrlOrIdx === 'object') ? ctrlOrIdx : ctrlPose[ctrlOrIdx | 0] || null;
   grab = {
-    kind, idx,
+    kind, ctrl,
     orient: createOrientGrab({ boardQuat: arrQ(boardRoot.quaternion), ptrQuat: toQ(ptrQuat), gain: ORIENT.gain, deadDeg: ORIENT.dead, maxTiltDeg: ORIENT.maxTilt }),
     mover: createMoveGrab({ boardPos: arrV(boardRoot.position), ptrPos: toV(ptrPos), lockY: ORIENT.move }),
     started: performance.now(), applied: 0,
   };
-  probeEvt('orient_grab', { kind, idx, pose: poseReport(arrQ(boardRoot.quaternion)) });
+  probeEvt('orient_grab', { kind, hasCtrl: !!ctrl, pose: poseReport(arrQ(boardRoot.quaternion)) });
   toast('已握住棋盘：转手腕/换手角度即旋转，拖动即搬移');
   return true;
 }
@@ -326,7 +325,25 @@ function endGrab() {
   grab = null;
   boardRoot.updateMatrixWorld(true);   // 松手后立刻可用，别让取格射线读到上一帧的姿态
 }
+/* 握持键 = 抓住棋盘。监听挂在**控制器对象**上、且在模块作用域只绑一次：
+   - 绑在 sessionstart 回调里有两个后果：无会话时压根没绑（桌面/测试通道断），
+     而且每次进出 MR 都会在同一对象上再叠一层监听，按一次键触发多次 beginGrab。
+   - 绑在对象上而不是 session 上，事件目标就是那只控制器本身，不用猜索引。 */
+for (const c of ctrlPose) {
+  c.addEventListener('squeeze', () => {
+    if (!beginGrab('controller', c, arrQ(c.quaternion), arrV(c.position))) startReposition('squeeze');
+  });
+  c.addEventListener('squeezeend', () => { if (grab && grab.ctrl === c) endGrab(); });
+}
+
 /** 每帧把当前指针姿态喂给抓取通道；姿态变了才写回，并显式刷新世界矩阵 */
+let _skipAt = 0;
+function probeSkip() {
+  const now = performance.now();
+  if (now - _skipAt < 3000) return;
+  _skipAt = now;
+  probeEvt('orient_no_pose', { kind: grab && grab.kind, sinceGrabMs: Math.round(now - (grab ? grab.started : now)) });
+}
 function applyGrab(ptrQuat, ptrPos) {
   if (!grab || !ptrQuat || !ptrPos) return false;
   const r = grab.orient.apply(toQ(ptrQuat));
@@ -371,7 +388,11 @@ const handleTex = (() => {
   g.fillStyle = '#332b57'; g.fillRect(0, 0, 512, 128);
   g.strokeStyle = '#b0a0ff'; g.lineWidth = 10; g.strokeRect(5, 5, 502, 118);
   g.fillStyle = '#efeaff'; g.font = 'bold 60px system-ui, sans-serif';
-  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('\u21c4 移动我', 256, 66);
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('\u21c4 抓住可旋转', 256, 46);
+  g.font = 'bold 34px system-ui, sans-serif'; g.fillStyle = '#c9c0f0';
+  g.fillText('捏住/握持 = 转角度 · 点一下 = 重新贴面', 256, 96);
+  g.font = 'bold 22px system-ui, sans-serif'; g.fillStyle = '#8f86c9'; g.textAlign = 'right';
+  g.fillText(BUILD, 500, 122);   // 把手上留钢印：头显里抬眼就能确认是不是最新页
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 })();
 const handleMesh = new THREE.Mesh(
@@ -699,24 +720,6 @@ addEventListener('pointerdown', (e) => {
 renderer.xr.addEventListener('sessionstart', () => {
   const session = renderer.xr.getSession();
   for (const input of session.inputSources || []) { /* 空间点击统一走 select */ }
-  // 握持键按下 = 抓住棋盘（由“真正按住的那只手”驱动，避免左右手互相抢）
-  session.addEventListener('squeeze', (ev) => {
-    const src = ev.target && ev.target.inputSource;
-    const idx = src && ctrlPose.findIndex((c, i) => ctrlIdxOf(i) === src);
-    const use = idx >= 0 ? idx : 0;
-    if (!beginGrab('controller', use, arrQ(ctrlPose[use].quaternion), arrV(ctrlPose[use].position))) {
-      startReposition('squeeze');   // 还没就位（控制器姿态未更新）时退回重定位，不要静默失败
-    }
-  });
-  session.addEventListener('squeezestart', (ev) => {
-    const src = ev.target && ev.target.inputSource;
-    if (src) grabBySrc.set(src, true);
-  });
-  session.addEventListener('squeezeend', (ev) => {
-    const src = ev.target && ev.target.inputSource;
-    if (src) grabBySrc.delete(src);
-    endGrab();
-  });
   session.addEventListener('select', (ev) => {
     if (grab) return;                                  // 正握着棋盘时，扳机不落到格子上
     if (xrState.mode === 'ar' && !xrState.placed) { placeNow('select'); return; }   // 命中环有就用，没有按视线前方放
@@ -1060,8 +1063,9 @@ renderer.setAnimationLoop((t, frame) => {
   if (frame) xrState.lastFrame = frame;
   /* 手柄握住期间每帧驱动（控制器姿态由 WebXRManager 更新） */
   if (grab && grab.kind === 'controller') {
-    const c = ctrlPose[grab.idx] || ctrlPose[0];
+    const c = grab.ctrl;
     if (c && c.visible) applyGrab(arrQ(c.quaternion), arrV(c.position));
+    else if (c) probeSkip();          // 控制器没有位姿（手占槽 / 未连接）——必须能看见，不能静默不动
   }
   // 没有 hit-test 的运行时（PICO 型）：会话起来就自动摆，别停在「隐藏棋盘等点击」的死状态
   if (xrState.mode === 'ar' && !xrState.placed && xrState.placement.autoPlace &&
@@ -1121,6 +1125,7 @@ if (new URLSearchParams(location.search).get('autoxr') && navigator.xr && !rende
     gpu: dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)).slice(0, 60) : 'n/a',
     maxTex: renderer.capabilities.maxTextureSize, aniso: MAX_ANISO,
     ar: res[0].status === 'fulfilled' ? res[0].value : 'err', vr: res[1].status === 'fulfilled' ? res[1].value : 'err',
+    build: BUILD,
     glbMB: +(performance.getEntriesByType('resource').filter((r) => r.name.includes('.glb')).reduce((a, r) => a + (r.transferSize || r.encodedBodySize || 0), 0) / 1048576).toFixed(2),
     assetSrc: [...new Set(ASSET_SOURCES.map((x) => x.split(':')[0]))].join(','),
     loadMs: Math.round(performance.getEntriesByType('resource').filter((r) => r.name.includes('.glb')).reduce((a, r) => Math.max(a, r.responseEnd - r.startTime), 0)),

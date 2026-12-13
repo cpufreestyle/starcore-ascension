@@ -202,6 +202,32 @@ ok(Math.abs(Math.abs(hand.yaw1 - hand.yaw0) - 35) < 4, `转手腕 35° → 棋�
 ok(hand.desync === 0, `手部抓取后盘面仍同步（desync=${hand.desync}）`);
 ok(hand.grabAfterRelease === false, '张开手就放下（不粘手）');
 
+console.log('\n[7] 手柄：按控制器对象绑定（防“手占槽导致 getController(0) 是一只手”）');
+const ctr = await page.evaluate(() => {
+  const D = window.__candyDebug;
+  D.restart(); D.xrState.mode = 'ar'; D.xrState.placed = true;
+  D.boardRoot.position.set(0, 0.2, -0.8); D.boardRoot.rotation.set(0, 0, 0); D.boardRoot.updateMatrixWorld(true);
+  const c = D.ctrlPose[0], Q = c.quaternion.constructor, V = c.position.constructor;
+  c.visible = true;                                   // 模拟 WebXRManager 拿到了该控制器的位姿
+  c.position.set(0, 0.45, -0.6);
+  c.quaternion.set(0.7071, 0, 0, 0.7071);
+  c.dispatchEvent({ type: 'squeeze' });               // 事件挂在控制器对象上，不是 session 上
+  const bound = !!D.grab && D.grab.ctrl === c;
+  const q = new Q().setFromAxisAngle(new V(0, 1, 0), 50 * Math.PI / 180).multiply(new Q(0.7071, 0, 0, 0.7071));
+  c.quaternion.copy(q);
+  D.applyGrab([q.x, q.y, q.z, q.w], [0, 0.45, -0.6]);
+  const f = new V(0, 0, 1).applyQuaternion(D.boardRoot.quaternion);
+  const out = { bound, yaw: +(Math.atan2(f.x, f.z) * 180 / Math.PI).toFixed(1), ctrlCount: D.ctrlPose.length };
+  c.dispatchEvent({ type: 'squeezeend' });
+  out.released = !D.grab;
+  c.visible = false;
+  return out;
+});
+ok(ctr.bound, `squeeze 后握住并记住了那只控制器本体（不是索引）`);
+ok(Math.abs(ctr.yaw) > 30, `控制器绕 Y 转 50° → 棋盘 yaw ${ctr.yaw}°`);
+ok(ctr.released, 'squeezeend 松手');
+ok(ctr.ctrlCount >= 2, `注册了 ${ctr.ctrlCount} 个控制器对象（双手柄 + 手占槽时仍能对上）`);
+
 await browser.close();
 console.log(`\n三轴抓取回归：${pass} 通过 / ${fail} 失败`);
 process.exit(fail ? 1 : 0);
