@@ -1113,6 +1113,9 @@ if (new URLSearchParams(location.search).get('autoxr') && navigator.xr && !rende
          日志里 autoxr_ok 与 session_fail 并存，真机排查被直接带偏。 */
       if (renderer.xr.isPresenting) { probeEvt('autoxr_ok', { mode }); return; }
     }
+    /* Quest 浏览器实测：冷启动 requestSession 一律 requires user activation。
+       所以「自动进入」在这类运行时上是**注定失败的第一步**，正确做法不是重试，
+       而是立刻把入口做到一眼可见——这里失败即高亮，不再等第二次超时。 */
     const act = needsUserActivation(lastMsg);
     probeEvt(act ? 'autoxr_needs_gesture' : 'autoxr_fail_all', { msg: lastMsg.slice(0, 110), order });
     shoutEnterXR(act ? '浏览器要求先点一下 · 请按「进入 MR（透视）」' : '未能自动进入 MR · 请用下方按钮手动进入');

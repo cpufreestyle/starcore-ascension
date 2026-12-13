@@ -100,7 +100,16 @@ async function startCapture(port = PORT) {
     let died = null;
     const extra = [...(VIA_LAN ? ['--lan', '--https'] : [])];
     const server = spawn(process.execPath, [path.join(ROOT, 'scripts/serve-with-probes.mjs'), String(used), ...extra], { cwd: ROOT, stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, PROBE_LOG: process.env.PROBE_LOG || '1' } });
-    server.stdout.on('data', (b) => String(b).split('\n').forEach((l) => { const e = parseLine(l); if (e) events.push(e); else if (l.trim()) process.stdout.write(l + '\n'); }));
+    /* 必须跨 data 事件缓冲：长探针行（device_info 有 500+ 字节）经常被 chunk 边界切开，
+       逐块 split('\n') 会把整行丢掉——之前几轮「没有 device_info」其实是解析丢了，
+       不是头显没发。短行（perf）恰好没被切，所以看起来一切正常，最具误导性。 */
+    let carry = '';
+    server.stdout.on('data', (b) => {
+      const parts = (carry + String(b)).split('\n');
+      carry = parts.pop();
+      for (const l of parts) { const e = parseLine(l); if (e) events.push(e); else if (l.trim()) process.stdout.write(l + '\n'); }
+    });
+    server.stdout.on('close', () => { if (carry) { const e = parseLine(carry); if (e) events.push(e); carry = ''; } });
     server.once('exit', (code) => { died = code; });
     /* 这里必须真的 await：上一版用 spawnSync 等 300ms，把事件循环整个阻塞住，
        子进程 EADDRINUSE 退出的 'exit' 回调根本没机会跑，于是「没死」被误判成启动成功，
@@ -129,12 +138,21 @@ if (has('selftest-capture')) {
   fire('pinch_swap', { a: { r: 1, c: 1 }, b: { r: 1, c: 2 } });
   fire('session_start', { mode: 'ar', placement: 'viewer-offset', features: ['local-floor'], ladderDepth: 1 });
   fire('board_placed', { method: 'viewer-offset' });   // 全绿样本要包含放置事件，否则这条会正确报 FAIL
-  await new Promise((r) => setTimeout(r, 800));
+  /* 并发打 12 条长事件：上一版逐块 split('\n')，长行被 chunk 切开就整条丢，
+     于是真机上表现为「有 perf、没 device_info」——最难归因的一类观测错误。 */
+  const big = JSON.stringify({ ua: 'x'.repeat(260), ar: true, vr: true, glbMB: 4.63, assetSrc: 'web', device: 'quest', gpu: 'Adreno (TM) 740', build: 'orient-1213' });
+  const fires = [];
+  for (let i = 0; i < 12; i++) fires.push(spawn('curl', ['-s', '-o', '/dev/null', '-m', '5', `http://127.0.0.1:${CP}/__xrev?n=device_info_long${i}&d=${encodeURIComponent(big)}`]));
+  await new Promise((r) => setTimeout(r, 1200));
+  fires.forEach((c) => c.kill?.());
+  await new Promise((r) => setTimeout(r, 600));
   server.kill();
   console.log(`解析到 ${events.length} 条事件：${events.map((e) => e.name).join(', ')}`);
   const rows = judge(events);
   console.log(table(rows));
-  const okAll = events.length === 6 && !rows.some((r) => r.verdict === 'FAIL');
+  const longs = events.filter((e) => /^device_info_long/.test(e.name));
+  console.log(`长行并发解析：发出 12 条 / 收到 ${longs.length} 条${longs.length === 12 ? '（一条不丢）' : ' ← 有丢行，缓冲未生效'}`);
+  const okAll = events.length === 6 + longs.length && !rows.some((r) => r.verdict === 'FAIL') && longs.length === 12;
   console.log(okAll ? '\n采集+判分链路自测 PASS' : '\n采集+判分链路自测 FAIL');
   process.exit(okAll ? 0 : 1);
 }
@@ -189,7 +207,11 @@ const devs = run(['devices']).stdout.split('\n').slice(1).filter((l) => /\tdevic
   const browser = arg('browser', '') || pickBrowser(fam, installed);
   const host = VIA_LAN ? (arg('host', '') || lanGuess()) : `localhost`;
   const scheme = VIA_LAN ? 'https' : 'http';
-  const pageUrl = `${scheme}://${host}:${PORT_USE}/${PAGE}?${PARAMS}`;
+  /* 同 URL 的 am start 只会把已有标签切到前台、不会重新加载：于是 boot 事件永远来自上一轮的旧文档，
+     表现为「有 perf、没有 device_info / session_*」，很容易被误读成页面没发探针。
+     加一次性 nonce 强制真导航（service worker 的导航缓存键是 pathname，不受影响）。 */
+  const params = `${PARAMS}${has('noreload') ? '' : `${PARAMS.includes('?') ? '&' : '&'}n=${Date.now()}`}`;
+  const pageUrl = `${scheme}://${host}:${PORT_USE}/${PAGE}?${params}`;
   function lanGuess() {
     const out = spawnSync('ipconfig', ['getifaddr', 'en0'], { encoding: 'utf8' }).stdout.trim();
     return out || '127.0.0.1';
@@ -199,6 +221,7 @@ const devs = run(['devices']).stdout.split('\n').slice(1).filter((l) => /\tdevic
      「后台执行」的分隔符：`-d 'http://x/p?probe=1&autoxr=mr'` 实际只送到 `?probe=1`，
      自动进 MR 的整条路径根本没跑（本轮头显里 xr 一直是 desktop 就是这个原因）。
      必须在设备端再加一层单引号。 */
+  if (browser && has('coldstart')) { dev(['shell', `am force-stop ${browser}`]); await new Promise((r) => setTimeout(r, 2000)); console.log('  · coldstart：已杀掉浏览器进程，确保是真加载而不是切回旧标签'); }
   const pkgArg = browser ? ` ${browser}` : '';
   const r = dev(['shell', `am start -a android.intent.action.VIEW -d '${pageUrl}'${pkgArg}`]);
   const startOut = (r.stdout || '') + (r.stderr || '');
