@@ -21,12 +21,22 @@ data class Pose(
     val qw: Float = 1f,
 )
 
-/** 玩家微调量。平移是世界轴直加（与 WebXR 侧一致，不随基座朝向旋转）。 */
+/**
+ * 玩家微调量。平移是世界轴直加（与 WebXR 侧一致，不随基座朝向旋转）。
+ *
+ * [rotX..rotW] 是直接操纵得到的**三轴朝向增量**（对应 WebXR 侧的 xrState.off.rot）。
+ * 之所以不再只用 yawDeg：MR 里要求"所有角度"旋转盘子，而轴分解（heading/elevation）
+ * 天生只有两个自由度，且朝下指桌面时会退化。quat 默认单位元，旧调用点无需改动。
+ */
 data class Offset(
     val dx: Float = 0f,
     val dy: Float = 0f,
     val dz: Float = 0f,
     val yawDeg: Float = 0f,
+    val rotX: Float = 0f,
+    val rotY: Float = 0f,
+    val rotZ: Float = 0f,
+    val rotW: Float = 1f,
     val scale: Float = 1f,
 )
 
@@ -61,7 +71,12 @@ object AnchorPlacement {
      */
     fun compose(base: Pose, offset: Offset, baseScale: Float = 1f): Placement {
         val yaw = yawQuaternion(offset.yawDeg)
-        val q = multiply(floatArrayOf(base.qx, base.qy, base.qz, base.qw), yaw)
+        /* 与 WebXR 侧同序：base · yawQuaternion · off.rot。
+           右乘 = 绕盘子自身的轴转，所以盘子转向后倾斜方向也跟着转。 */
+        val q = multiply(
+            multiply(floatArrayOf(base.qx, base.qy, base.qz, base.qw), yaw),
+            floatArrayOf(offset.rotX, offset.rotY, offset.rotZ, offset.rotW),
+        )
         return Placement(
             x = base.x + offset.dx,
             y = base.y + offset.dy,
@@ -69,6 +84,30 @@ object AnchorPlacement {
             qx = q[0], qy = q[1], qz = q[2], qw = q[3],
             scale = baseScale * offset.scale,
         )
+    }
+
+    /** 共轭（单位四元数时即逆）。 */
+    fun conj(q: FloatArray): FloatArray = floatArrayOf(-q[0], -q[1], -q[2], q[3])
+
+    /** 相对旋转增量 delta = q0⁻¹ · q1，与 WebXR 的 rotDelta 同式。 */
+    fun rotDelta(q0: FloatArray, q1: FloatArray): FloatArray = multiply(conj(q0), q1)
+
+    /** new = rot0 · delta（每帧从快照算绝对增量，不逐帧累加，故不漂移）。 */
+    fun applyRotDelta(rot0: FloatArray, delta: FloatArray): FloatArray = multiply(rot0, delta)
+
+    fun dot(a: FloatArray, b: FloatArray): Float = a[0]*b[0] + a[1]*b[1] + a[2]*b[2] + a[3]*b[3]
+
+    /**
+     * 两手增量融合：q 与 -q 表示同一旋转，先对齐半球再球面插值。
+     * 注意必须先算出对齐副本再插值 —— 直接往目标写会把源数据毁掉（WebXR 侧踩过）。
+     */
+    fun blendRot(a: FloatArray, b: FloatArray): FloatArray {
+        val bb = if (dot(a, b) < 0f) floatArrayOf(-b[0], -b[1], -b[2], -b[3]) else b
+        // 等权（t=0.5）球面插值：先归一化再线性混合，数值稳定且与 slerp(0.5) 同向
+        val sx = a[0] + bb[0]; val sy = a[1] + bb[1]; val sz = a[2] + bb[2]; val sw = a[3] + bb[3]
+        val n = hypot(hypot(sx.toDouble(), sy.toDouble()), hypot(sz.toDouble(), sw.toDouble())).toFloat()
+        if (n < 1e-6f) return a.clone()
+        return floatArrayOf(sx / n, sy / n, sz / n, sw / n)
     }
 
     /** 单位性检查：合成两次旋转后四元数仍应接近单位长度。 */
