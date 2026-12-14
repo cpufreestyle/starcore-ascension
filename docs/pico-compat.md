@@ -1,5 +1,10 @@
 # PICO 兼容说明（Quest / PICO 4 Ultra / PICO Space Pro 同一份代码）
 
+> **注**：文中 `../candy-match3-mr/scripts/...` 形式的命令指向糖果仓（相对本仓目录可直接跑）。
+> 脚本随糖果 MR 一起迁至 `cpufreestyle/candy-match3-mr`；星核侧对应工具是
+> `scripts/serve-with-probes.mjs`（起服务 + 探针汇聚）与 `scripts/sync-pages.mjs`（发布一致性核对）。
+
+
 结论：**已经同时兼容**，靠的是运行时能力谈判 + 兜底路径，而不是认机型字符串。
 Space Pro 已于 **2026-12-02 正式发布**并在中国区开售（首发即 PICO OS 6），所以本文区分「已确认」与「仍未实测」。
 
@@ -26,11 +31,12 @@ PICO 4 Ultra 与 Quest 3 同为 Adreno 740 一档，基线一致，无需特判�
 
 ## 三、实现分层
 
+- （下列 candy 实现分层与脚本已迁至 `cpufreestyle/candy-match3-mr`，本节保留是为了说明**分层思路**，星核侧同构）
 - **`webxr/candy-device.js`** — 纯逻辑（无 three / 无 DOM）：平台标签、会话特性梯、放置策略、输入策略、性能档。
-  单测 `node scripts/verify-candy-device.mjs`：**52 条断言**，含三种假运行时（Quest 全特性 / PICO 型无 hit-test / 老设备连 `local-floor` 都不给）与 transient-pointer 输入。
+  单测 `node ../candy-match3-mr/scripts/verify-candy-device.mjs`：**52 条断言**，含三种假运行时（Quest 全特性 / PICO 型无 hit-test / 老设备连 `local-floor` 都不给）与 transient-pointer 输入。
 - **`webxr/candy.html`** — 接线层：`enterXR()` 沿梯逐级 `requestSession`，首个成功即用；把实际 `enabledFeatures`、退档深度、放置方式写进 `session_start` probe。
 - **`webxr/index.html`（星核）** — 同一处隐患一并修：原先 `await session.requestHitTestSource(...)` 没有防护，一旦运行时不给 hit-test，**`end` 监听与 room capture 都不会注册**，会话停在「棋盘已隐藏、无退出回调」的死状态。现在两处 await 均可失败，并在没有 hit-test 时把棋盘摆到面前一张桌子的高度。
-- 无头显验证：`node scripts/verify-candy-fallback.mjs`（真实 Chrome + 假视线姿态驱动真渲染循环，**16 条断言**）。手动复现：`?nohit=1` 强制走兜底放置。
+- 无头显验证：`node ../candy-match3-mr/scripts/verify-candy-fallback.mjs`（真实 Chrome + 假视线姿态驱动真渲染循环，**16 条断言**）。手动复现：`?nohit=1` 强制走兜底放置。
 
 ### 会话梯（AR，从富到裸）
 
@@ -64,15 +70,15 @@ PICO 4 Ultra 与 Quest 3 同为 Adreno 740 一档，基线一致，无需特判�
 
 ```bash
 cd "/Users/a1-6/AI Shared/repo/gamejam-2027"
-node scripts/deploy-quest.mjs                       # 自动认机型，挑对应浏览器包名
-node scripts/deploy-quest.mjs --browser=com.picoxr.browser
-node scripts/quest-acceptance.mjs --install         # 插上后一键验收，输出判分表
+node scripts/serve-with-probes.mjs                  # 星核侧：起服务 + 探针汇聚
+# candy 侧 deploy-quest 已迁 `cpufreestyle/candy-match3-mr`
+# 一键验收脚本随 candy 迁至 `cpufreestyle/candy-match3-mr`
 ```
 
 - 浏览器包名：PICO OS 6 实测是 **`com.picoxr.browser`**（OS 5 时代为 `com.pvr.browser`，保留兜底；Quest 是 `com.oculus.browser`）；脚本按 `getprop` + `pm list packages` 自动挑，也可 `--browser=` 指定。
 - `adb reverse` + `http://localhost` 在 Quest / PICO 上都是安全上下文，**不需要自签证书**。
-- 桌面图标：`quest-launcher` 的 APK 用 `ACTION_VIEW + CATEGORY_BROWSABLE`（没写死包名），两个机型共用同一份。
-- 线上地址（已实测可玩）：`https://cpufreestyle.github.io/candy-match3-mr/webxr/candy.html`
+- 桌面图标：星核走 QW Pages 的「添加到库」（PWA）；启动器 APK 方案随 candy 迁至 `cpufreestyle/candy-match3-mr`（用 `ACTION_VIEW + CATEGORY_BROWSABLE`，不写死包名）同一份。
+- candy 线上地址见其仓库 README；**星核线上地址**：`https://3yjvevrl.qwenwork.host/webxr/`
 - PWA「添加到库」在 PICO OS 6 浏览器上是否可用**未验证** → PICO 上优先走 APK 那条路。
 
 ## 七、仍未验证（别当结论）

@@ -22,13 +22,13 @@ spatial-app/         PICO Spatial SDK (Kotlin/Compose) 工程  ← PICO 参赛�
   └─ measurements/   源侧性能原始件（含 APK sha256）
 webxr/               Three.js / WebXR 原型（Tripo 参赛主体，浏览器即点即玩）
   └─ vendor/three/   three 0.170 及其 loaders/postprocessing 的本地副本（无 CDN 依赖）
-design/              starcore.shared.json —— 星核数值真源；candy.shared.json —— 糖果 MR 预研真源（带行号出处）
+design/              starcore.shared.json —— 星核数值真源（糖果真源已随页面迁出）
 assets/              Tripo 生成的 8 级星核 GLB（export/ 为稳定命名导出包，均为高清重贴版）
 scripts/tripo/       Tripo API 资产管线（熔断、断点续跑、积分台账）
 scripts/sync-pages.mjs  发布目录同步 + 一致性核对（`--check` 只读、`--live` 打线上）
                      仓库改了但 pages/ 没同步 → 线上跑旧版，本项目已因此误判三次
 manifests/           资产生成配方（v1 失败版与 v2 定稿版都保留，作迭代证据）
-docs/                mr-interaction-spec.md、quest3-deploy.md、pico-compat.md（多头显兼容）、candy-vr-plan.md（糖果 MR 预研，含 Jolly Match 3 MR 对标拆解）
+docs/                mr-interaction-spec.md、quest3-deploy.md、pico-compat.md（多头显兼容）（candy 相关文档已随页面迁出）
 reference/           源侧视觉基线截图 6 张（加载/就绪/选中/合成特效/窄屏/结束）
 preview/             资产链式验收与 A/B 截图
 ```
@@ -100,43 +100,38 @@ python3 .agents/skills/threejs-to-spatial/scripts/score_admission.py \
 | 多窗口（Kotlin） | ❌ 未实现，仅 `DefaultStage` 单舞台 | — |
 | Quest 真机遥测 | ✅ 已拿到：`vr:true / ar:true / gpu:Adreno 740 / dev:"xr-mobile"`、MR 稳 **72/72 fps**、`assets {ok:8,total:8}` | 本机 http 访问日志的 `?probe=1` 回报 |
 | XR 端 select / 拖拽实测 | ❓ **仍无数据**：事件回报累计 0 条 → 「按住扳机拖动」「点星核」只有桌面钩子证据 | `__xrev` 日志计数 |
-| 部署一致性 | ✅ `scripts/sync-pages.mjs`：53 条预缓存清单逐条命中磁盘，线上 `--live` 全 200 且 MIME 正确 | `node scripts/sync-pages.mjs --check --live` |
+| 部署一致性 | ✅ `scripts/sync-pages.mjs`：31 条预缓存清单逐条命中磁盘，线上 `--live` 全 200 且 MIME 正确 | `node scripts/sync-pages.mjs --check --live` |
 | 死代码清理 | ✅ 扫 71 函数 + 138 顶层声明，摘掉唯一真死的 `wrapPi`（三轴改写残留）；双页浏览器回归 10/10 | 本仓 `sw.js` v7、`webxr/index.html` |
+| 糖果 MR | ✅ **已整体移出本仓**（103 个跟踪文件移除，`git ls-files` 里 candy = 0），唯一权威源 = `cpufreestyle/candy-match3-mr` | 见下「仓库边界」 |
 | TapTap 更新上线 | ⏸ 包体已传（ID 740236，`V-20261207` 待提审），**最后「提交审核」需本人点** | `arcade/dist/taptap/` |
 | Tripo 余额 | **22,795 积分**（熔断线 9,000 从未触碰；HD 重贴共耗 440） | `tripo.lock.json` 台账 |
-### 糖果 MR 交换 bug 修复记录（2026-12-10）
+## 仓库边界（合成星核 vs 糖果，2026-12-14 已完成拆分）
 
-用户报「交换格子有 bug」，实测复现并定位为**视觉层与引擎脱钩**，共四处：
+本仓不再保存 candy 的任何代码、资产或验收脚本。迁移前的逐文件审计（94 个跟踪文件）：
 
-1. `candyMesh[r][c]` 从不随交换换位 → 引擎已换、mesh 索引未换，`doVisualSync` 又把糖果拽回原位（看起来「交换没生效/弹回去」）
-2. 只同步**最后一波**的消除格，连锁前几波的移除从未落到 mesh
-3. 重力补位没有位移信息，补上来的新糖沿用旧 mesh 的外观（颜色/造型与引擎不符）
-4. 文件里有**两个 `tapCell` 定义**，函数提升让旧的（无 busy/终局守卫）覆盖新的 → 连点重复扣步
+| 结论 | 数量 | 说明 |
+|---|---|---|
+| 与糖果仓逐字节相同 | 75 | 直接删，无信息损失 |
+| 内容不同，但**糖果仓更新** | 6 | 本仓 12-11~12-14 09:48 / 糖果仓 12-14 14:50，删的是旧版 |
+| 本仓独有 `final.glb` | 11 | 已证与糖果仓 `assets/export/candy-*.glb` **逐字节相同**，非唯一副本 |
+| 本仓独有且零引用 | 2 | `webxr/candy-desktop.png`、`docs/candy-fx-burst.png`，孤儿截图，仍可从本仓 git 历史取回 |
 
-修复：引擎每波事件补 `settle{moves,spawns(key)}` 与 `creates`；页面改为「移除 → 生成特殊糖 → 下落 → 补位」按序播放并绑定 mesh 身份，加 `busy` 锁。
-取证：`node scripts/verify-candy-engine.mjs`、`verify-candy-scenarios.mjs`、`verify-candy-visual.mjs`（真实 Chrome 点击 121 步 / 19 次重开，最大错位 0，mesh 峰值 64 无泄漏）。
-修复前同一测试最大错位 15~16 格；过程图 `docs/candy-swap-{1-before,2-selected,3-swapping,4-after}.png`。
+> 上一条交接写「需先转移 89 MB 才能删」——**该前提经实测不成立**：那 89 MB 里 71.7 MB 是
+> 被 gitignore 的落选候选 GLB（不属仓库内容），13 MB 的 `final.glb` 在糖果仓有等价物。
+> 审计做在前面，所以没有做任何无谓转移。
 
-| 糖果 MR | ⚠️ **已拆到独立仓 `cpufreestyle/candy-match3-mr`（那才是工作主目录），但本仓的"历史副本"已实测分叉**，见下「仓库边界」 | 线上 `https://cpufreestyle.github.io/candy-match3-mr/webxr/candy.html` |
+糖果侧的交换 bug 修复记录、52 条引擎断言、PWA/验收脚本，全部见
+`cpufreestyle/candy-match3-mr`（那边 `docs/candy-reposition.md` 等文档同步在册）。
 
-## 仓库边界（合成星核 vs 糖果，2026-12-14 实测）
+迁出动作带来的三处连带修正（不做就是留隐患）：
 
-对方仓 `HANDOVER.md` 原话：「工作主目录 = 本仓（独立仓），Pages 从这里发布。主仓 `starcore-ascension` 保留历史副本」。
-逐字节比对结果——**不是同源了**：
-
-| 文件 | 本仓 | 糖果仓 | 最后提交 |
-|---|---|---|---|
-| `webxr/candy.html` | `51ac0b18` | `129d9f77` | 本仓 12-14 09:48 / 对方 12-14 14:50 |
-| `webxr/candy-hand.js` | `bfec38b8` | `922ce771` | 同上 |
-| `sw.js` | `1e99366d` | `6c3ecd13` | 两边各自演进 |
-| engine / fx / device / xr-orient / shared.json | 逐字节相同 | | |
-
-后果：**本仓部署到 QW Pages 的 candy 比糖果仓旧约 5 小时**（`sync-pages` 同步的是本仓副本）。
-
-拆干净还剩一步，但它有数据丢失风险，所以留给人决定：
-`assets/models/candy/`（**89 MB**，11 颗糖的 `final.glb` + cand 候选渲染图 + lock 台账）**只存在于本仓**，
-糖果仓只有部署用的 `assets/web/*.glb`（4.7 MB）。所以删除本仓 candy 之前必须先把这 89 MB 转过去。
-接缝本身是干净的：`webxr/index.html` 与 `scripts/tripo/` 对 candy **零引用**，15 个 candy 脚本在对方仓全都有。
+- **线上 candy 此前一直是旧版**：本仓 `webxr/candy.html` 比糖果仓旧约 5 小时，而 QW Pages 部署的正是本仓这份
+  → 头显上跑的 candy 不是对方最新代码。迁出后 candy 只从它自己的 Pages 更新，双源问题消失。
+- **`sw.js` 摘掉 22 条 candy 预缓存项、`CACHE` 由 v7 bump 到 v8**（不 bump，老客户端会继续用含 candy 的旧清单，
+  离线首开就可能去取已不存在的文件）。
+- **保留工具与文档去悬空引用**：`docs/quest3-deploy.md` 三段糖果专属内容改成指针；`pico-compat.md`、
+  `quest-update-path.md` 里指向已删脚本的命令改为星核可用等价物；`serve-with-probes.mjs` 的默认提示页
+  从 `webxr/candy.html` 改成 `webxr/index.html`（`--page=` 可覆盖）——否则它会把人指挥去开一个不存在的页面。
 
 ## 迁移工件（8 份，四个校验器全绿）
 
@@ -197,9 +192,11 @@ admission-report.json      ← score_admission ✓ 97.89
     桌面三档 wall-clock 无差异（13.9ms），因此**不宣称已测得设备收益**，
     只确认负载指标可降；`spatial-app/measurements/xr-performance-levels.json`
  8. 若确认要走三端一致，需回头把 2D 上线版也加上「移动位置/调整」类交互，或明确记录 MR 独有
- 9. **糖果副本处置**（等决定，见「仓库边界」）：先把本仓独有的 `assets/models/candy/` 89 MB
-    转进糖果仓，才能删本仓 candy（`webxr/candy*`、`scripts/verify-candy-*`、`sw.js` 的 16 条清单、文档段落），
-    然后 bump `CACHE` 并重新发布 —— 顺序反了会让 SW 预缓存出现 404
+ 9. ~~**糖果副本处置**~~ —— **已完成（2026-12-14）**：103 个跟踪文件移除、`sw.js` 摘 22 条清单、
+    `CACHE v8`、文档与保留脚本去悬空引用。给以后拆分的通用教训：**先逐文件审计再动手**。
+    我上一轮写「必须先转 89 MB 才能删」，md5 审计后发现 11 个 `final.glb` 与糖果仓
+    `assets/export/` 逐字节相同、71.7 MB 是被 gitignore 的落选候选，真正唯一的只有 2 张零引用截图
+    —— 按原计划先转移就是白做功。顺序仍要保持：改 sw.js 清单 → bump CACHE → 同步发布目录 → 发布
 10. **`webxr/index.html` 单体 2314 行未拆**（糖果那边已拆成 4 个模块）。刻意留到**真机确认旋转方向之后**：
     现在拆等于在没有回归网的情况下改正在参赛的线上代码。6 个 `verify-*.mjs` 各自复制了一遍
     `chromium.launch` + 计数骨架，拆分时应一并抽成 `scripts/lib/`
@@ -213,11 +210,10 @@ admission-report.json      ← score_admission ✓ 97.89
 - Discord 账号手机验证（非参赛必需，已暂缓）
 - ⚠️ 安全（与本仓无关但属实）：`repo/match3-game` 的 git remote URL 里明文存着 GitHub PAT，建议撤销轮换
 
-## Quest / PICO 优化（糖果 MR）
+## Quest / PICO 优化（星核侧）
 
-`assets/web/` 是压缩后的糖果 GLB（13.0 MB → 4.63 MB，几何与面数逐颗未动），页面优先加载它、拿不到回落 `assets/export/`。
-部署与实测口径见 `docs/quest3-deploy.md`；一条命令：`node scripts/deploy-quest.mjs`。
-
-同一份页面**同时兼容 Quest 与 PICO**（含 2026-12-02 发布的 PICO Space Pro / PICO OS 6）：能力靠运行时谈判而非认机型，
-拿不到 hit-test 会自动把棋盘摆到视线前方，没手柄时眼动+捏合也能点选换糖。
-依据与验证见 `docs/pico-compat.md`；回归：`node scripts/verify-candy-device.mjs`（52 断言）、`node scripts/verify-candy-fallback.mjs`（16 断言）。
+星核侧的部署与实测口径见 `docs/quest3-deploy.md`（已按糖果迁出改写：命令统一指向
+`scripts/serve-with-probes.mjs`，默认页 `webxr/index.html`，可用 `--page=` 覆盖）。
+同一份页面**同时兼容 Quest 与 PICO**（含 2026-12-02 发布的 PICO Space Pro / PICO OS 6）：
+能力靠运行时谈判而非认机型，拿不到 hit-test 会自动把棋盘摆到视线前方，没手柄时眼动+捏合也能选核。
+依据与验证见 `docs/pico-compat.md`。

@@ -1,6 +1,11 @@
 # 头显侧的更新链路（Quest / PICO）
 
-页面本体走 GitHub Pages，桌面上是 PWA 图标（或 `quest-launcher` 的启动器 APK）。
+> **注**：文中 `../candy-match3-mr/scripts/...` 形式的命令指向糖果仓（相对本仓目录可直接跑）。
+> 脚本随糖果 MR 一起迁至 `cpufreestyle/candy-match3-mr`；星核侧对应工具是
+> `scripts/serve-with-probes.mjs`（起服务 + 探针汇聚）与 `scripts/sync-pages.mjs`（发布一致性核对）。
+
+
+页面本体走 GitHub Pages，桌面上是 PWA 图标（启动器 APK 方案已随糖果迁至 `cpufreestyle/candy-match3-mr`）。
 **推 `candy-match3-mr` 的 `main` = 更新头显上那个图标打开的内容**，不需要重新装机、不需要重新构建 APK。
 
 ## 为什么「推上去」不等于「设备立刻是新的」
@@ -24,20 +29,20 @@
 ## 发版要同时改的两处
 
 ```
-webxr/candy.html   const ASSET_V = N        // 资源版本
+webxr/index.html   const ASSET_V = N        // 资源版本
 sw.js              const CANDY_ASSET_V = N  // 必须一致
 sw.js              const CACHE = '...-vM'   // 改了预缓存清单就要 bump
 ```
 
 **bump `ASSET_V` 不只是刷新缓存，它是「绕开设备上旧 worker 缓存键」的机制**：
 URL 从 `?v=1` 变成 `?v=2`，旧 worker 的缓存命中不到，只能回落到网络，于是新版必然落地。
-代价是一次资产重下载（当前 GLB 合计 4.63 MB）。`scripts/verify-candy-sw-heal.mjs` 的第 [0] 步会断言这两个数字一致。
+代价是一次资产重下载（星核 8 级 HD GLB 合计约 14 MB）。sw 侧回归（原 `verify-candy-sw-heal.mjs`，现居 `cpufreestyle/candy-match3-mr`）会断言这两个数字一致。
 
 ## 验证命令
 
 ```bash
-node scripts/verify-candy-sw-heal.mjs                       # 主仓站点根
-node scripts/verify-candy-sw-heal.mjs ../candy-match3-mr     # 独立仓库
+node scripts/sync-pages.mjs --check                         # 只读核对，不改盘
+node scripts/sync-pages.mjs --check --live              # 星核：清单/发布目录/线上三处一致性
 ```
 
 它自建一个可在「legacy 挂死 worker」与「仓库真 worker」之间切换的服务，用真浏览器走四步：
@@ -58,7 +63,7 @@ node scripts/verify-candy-sw-heal.mjs ../candy-match3-mr     # 独立仓库
 判断依据是「缓存命中本该毫秒级」：首试只给 8s，是因为真挂死时要尽快进自愈；
 后两次给 20s，是因为它们已经明确在打网络。
 
-`scripts/verify-candy-sw-heal.mjs` 现在第一步就是**慢网络用例**（服务端故意延迟 7s）：
+原 `verify-candy-sw-heal.mjs`（现居 `cpufreestyle/candy-match3-mr`）第一步就是**慢网络用例**（服务端故意延迟 7s）：
 断言页面照常起来 **且 `sw_heal` 必须为 0**，专门守这条回归。
 
 ## 头显上如果还是旧版
@@ -94,7 +99,7 @@ node scripts/verify-candy-sw-heal.mjs ../candy-match3-mr     # 独立仓库
 
 **要拿到那几项缺失数据，需要一次「戴着头显」的连续采集**：
 ```bash
-node scripts/quest-acceptance.mjs --seconds=120
+node ../candy-match3-mr/scripts/quest-acceptance.mjs --seconds=120
 ```
 
 ## 还没被证明的
@@ -104,5 +109,5 @@ node scripts/quest-acceptance.mjs --seconds=120
 但「Quest 上旧 worker 会不会以别的方式表现」仍未验证。设备接上后：
 
 ```bash
-node scripts/quest-acceptance.mjs --install
+node ../candy-match3-mr/scripts/quest-acceptance.mjs --install
 ```

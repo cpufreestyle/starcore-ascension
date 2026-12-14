@@ -1,11 +1,12 @@
 // Quest 部署用的静态服务器 + probe 汇聚点。
 //
-// 页面里 probeEvt() 会把事件以图片请求打到 `/__xrev?n=<事件>&d=<json>`（见 webxr/candy.html）。
+// 页面里 probeEvt() 会把事件以图片请求打到 `/__xrev?n=<事件>&d=<json>`（星核页与 candy 页都实现了）。
+// 默认提示星核页；candy 已迁至 cpufreestyle/candy-match3-mr，验它时加 --page=webxr/candy.html。
 // 用 python3 -m http.server 也能拿到（会混在访问日志里、并返回 404），但真机上要长时间盯帧率，
 // 所以这里做两件事：把 probe 事件解码成一行行可读日志 + 回 1x1 GIF 让页面干净。
 //
 // 用法：node scripts/serve-with-probes.mjs [port]      # 站点根 = 仓库根（页面用 ../design、../assets 相对路径）
-//       配合 adb reverse tcp:<port> tcp:<port>，Quest 浏览器打开 http://localhost:<port>/webxr/candy.html?probe=1
+//       配合 adb reverse tcp:<port> tcp:<port>，Quest 浏览器打开 http://localhost:<port>/webxr/index.html?probe=1
 //
 //   --lan     监听 0.0.0.0，同 Wi-Fi 的头显可直连（不依赖 USB / adb reverse）
 //   --https   自签证书。必要是因为 WebXR 只在安全上下文里可用：
@@ -85,12 +86,13 @@ const handler = (req, res) => {
   });
 };
 
+const PAGE = (() => { const i = process.argv.findIndex((a) => a.startsWith('--page=')); return i > 0 ? process.argv[i].slice(7) : 'webxr/index.html'; })();
 const onListen = () => {
   const scheme = WANT_HTTPS ? 'https' : 'http';
   const ips = Object.values(os.networkInterfaces()).flat().filter((i) => i && i.family === 'IPv4' && !i.internal).map((i) => i.address);
   console.log(`serve ${ROOT} on ${scheme}://localhost:${PORT}  (probe 事件会打印在这里)`);
-  if (LAN) console.log(`局域网：${ips.map((a) => `${scheme}://${a}:${PORT}/webxr/candy.html?probe=1`).join('\n        ')}`);
-  else console.log(`Quest: adb reverse tcp:${PORT} tcp:${PORT} → ${scheme}://localhost:${PORT}/webxr/candy.html?probe=1`);
+  if (LAN) console.log(`局域网：${ips.map((a) => `${scheme}://${a}:${PORT}/${PAGE}?probe=1`).join('\n        ')}`);
+  else console.log(`Quest: adb reverse tcp:${PORT} tcp:${PORT} → ${scheme}://localhost:${PORT}/${PAGE}?probe=1`);
   if (LAN && WANT_HTTPS) console.log('        （自签证书：头显浏览器会警告，选「高级 → 继续访问」即可；WebXR 需要 https 或 localhost 才算安全上下文）');
 };
 const server = WANT_HTTPS

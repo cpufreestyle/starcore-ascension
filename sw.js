@@ -8,7 +8,7 @@
  *     清单必须与页面一致：升级资产时同时改 PRECACHE 的 ?v 并 bump CACHE。
  *   - 跨版本：activate 删除非当前版本的缓存，避免存储翻倍。
  */
-const CACHE = 'starcore-pwa-v7';   // v7：补 xr-orient.js 进离线清单（candy 侧文档写明的待办，动态 import 自此可离线命中）。
+const CACHE = 'starcore-pwa-v8';   // v8：糖果 MR 已整体迁出到 cpufreestyle/candy-match3-mr，本 worker 只管星核。
 //                                 改清单必须同时 bump，否则离线装不到新文件。
 const ASSET_V = 11; // 与 webxr/index.html 的 ASSET_V 保持一致
 /* 站点根从 worker 自身位置推导：仓库站点是 '/'，GitHub 项目页是 '/candy-match3-mr/'。
@@ -16,8 +16,6 @@ const ASSET_V = 11; // 与 webxr/index.html 的 ASSET_V 保持一致
 const ROOT = new URL('./', self.location).href;
 const U = (p) => ROOT + p.replace(/^\//, '');
 const V = (p) => `${U(p)}?v=${ASSET_V}`;
-const CANDY_ASSET_V = 2;          // 与 webxr/candy.html 的 ASSET_V 保持一致（改了 GLB 两边同时 +1）
-const CV = (p) => `${U(p)}?v=${CANDY_ASSET_V}`;
 
 const PRECACHE = [
   U('/webxr/'),
@@ -47,22 +45,6 @@ const PRECACHE = [
   ...[1, 2, 3, 4, 5, 6, 7].map((i) => V(`/assets/models/starcore/core-lv${i}/final.glb`)),
   V('/assets/models/starcore/core-lv8-rainbow/final.glb'),
 
-  // ---- 糖果 MR（webxr/candy.html）：独立页面，共用这一个 worker（scope 只能是站点根，
-  //      否则接管不到 /design 与 /assets 下的请求）----
-  U('/webxr/candy.html'),
-  U('/webxr/candy.manifest.json'),
-  U('/webxr/icons/candy-192.png'),
-  U('/webxr/icons/candy-512.png'),
-  U('/webxr/icons/candy-maskable-512.png'),
-  U('/webxr/candy-engine.js'),
-  U('/webxr/candy-fx.js'),
-  U('/webxr/candy-hand.js'),
-  U('/webxr/candy-device.js'),
-  U('/webxr/xr-orient.js'),   // candy.html 动态 import 它做姿态操控；缺文件时页面会降级成「只换糖不转盘子」
-  CV('design/candy.shared.json'),   // 同上：candy.html 用 ?v=ASSET_V 请求
-  ...['candy-red', 'candy-blue', 'candy-green', 'candy-yellow', 'candy-purple', 'candy-orange',
-      'candy-special-striped-h', 'candy-special-striped-v', 'candy-special-wrapped',
-      'candy-special-cross', 'candy-special-color-bomb'].map((n) => CV(`assets/web/${n}.glb`)),
 ];
 
 self.addEventListener('install', (e) => {

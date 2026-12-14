@@ -135,127 +135,43 @@ WebXR 的 anchor 是**不可变**的——没有"移动锚点"这种操作。所
   只影响手柄外观，不影响射线与选择。
 - `spatial-app/` 的 Kotlin 版仍是参赛主路径（PICO Space 赛道），Quest 只是提前验证
   交互与 MR 表现——两版共用 `design/starcore.shared.json` 的同一套数值。
-## 糖果 MR（webxr/candy.html）部署到 Quest
+## 糖果 MR 部署
 
-```bash
-cd "/Users/a1-6/AI Shared/repo/gamejam-2027"
-node scripts/compress-candy-assets.mjs      # 生成 assets/web/（一次性，产物已入库）
-node scripts/deploy-quest.mjs               # 起服务 + adb reverse + 拉起头显浏览器
-# 等价手工步骤：
-#   node scripts/serve-with-probes.mjs 8080
-#   adb reverse tcp:8080 tcp:8080
-#   头显浏览器打开 http://localhost:8080/webxr/candy.html?probe=1
-```
+已整体迁出到 `cpufreestyle/candy-match3-mr`（那边的 `docs/quest3-deploy.md` 是同一份内容）。
+本仓不再保存 candy 页面、资产与验收脚本，星核自身部署见上文各节。
 
-`deploy-quest.mjs` 在无设备时会直接打印退路（同 WiFi + `chrome://flags` 把
-`http://<本机IP>:8080/` 设成 *Insecure origins treated as secure*），不会静默失败。
-
-### 实测优化（2026-12-11）
-
-瓶颈不是面数（每颗 ≤900 面，64 格峰值 54,614 面，在 6 万预算内），是**贴图**：
-12.98 MB GLB 里 12.62 MB 是贴图（每颗糖 baseColor 2048 JPEG + normal 1024 JPEG + metallicRoughness 1024 PNG）。
-
-| 项 | 优化前 | 优化后 | 怎么保证没劣化 |
-|---|---|---|---|
-| GLB 总量 | 12.98 MB | **4.63 MB**（−64%） | `scripts/compare-candy-assets.mjs` 报下载量 13,297KB→4,741KB |
-| baseColor | 2048 JPEG | 1024 JPEG q82 4:4:4 | 同棋盘像素差分：**每通道平均绝对差 0.276/255**，可见差异像素 0.43% |
-| normal | 1024 JPEG | 1024（不动尺寸，只重编码） | 同上 |
-| metallicRoughness | 1024 PNG | 512 JPEG 4:4:4 | 4:4:4 防止通道被色度二次采样污染 |
-| 三角面/顶点/图元/材质 | — | **逐颗完全一致** | 压缩脚本回读比对，不一致直接 exit 2 |
-| 阴影 pass | 开着但无人投影 | 关掉 | 全场没有一颗糖设 `castShadow`，等于每帧白跑一个 pass + 1024² 深度图 |
-| draw call / 纹理数 | 54 / 39 | 54 / 39 | A/B 两边一致 |
-
-运行时另加：XR 各向异性 4×（掠射角下糖面细节）、`cellWorld/burstDir` 改复用 scratch 向量
-（90 Hz 下省 GC）、性能档 `?ffr=`（默认固定注视点 0.55）/ `?fsf=`（帧缓冲缩放，`requestSession` 前生效）。
-
-Quest 性能档沿用星核口径：目标帧率取 `supportedFrameRates` 中 ≥72 的最低档；
-连续两个 1 s 墙钟窗口超「目标帧率 ×1.15」就把粒子预算降到 0.6（再超到 0.35）并把 foveation 加 0.2，只降不升。
-
-### 取证通道
-
-`?probe=1` 时页面把事件以图片请求打到 `/__xrev`，`serve-with-probes.mjs` 解码成一行行日志：
-
-| 事件 | 内容 |
-|---|---|
-| `device_info` | UA、dpr、GPU 字符串、maxTextureSize、各向异性上限、ar/vr 是否支持、**GLB 实际下载 MB**、资产来源（web/export）、加载耗时 |
-| `perf`（每 2 s） | fps、最坏帧 ms、XR 模式、会话帧率、draw call、三角面、纹理数、粒子档位与档位级别 |
-| `perf_level` / `perf_setup` / `session_start` / `session_fail` | 降档动作与会话结果 |
-| `hands_status` / `pinch_grab` / `pinch_swap` / `pinch_lost` | 手势是否真的拿到关节、捏合意图 |
-
-桌面 Chrome 自检已确认通道与数字可用：`device_info {glbMB:4.63, assetSrc:"web"}`、`perf {fps, calls:66, tris:54614, tex:39}`。
-
-### 尚未验证
-
-**Quest 真机上的帧率与手跟踪**。本机 `adb devices` 目前为空（设备中途从 USB 掉线，`system_profiler` 已看不到），
-所以以上都是「桌面 Chrome + 同一页面」的证据，不等于头显达标。设备回连后跑 `node scripts/deploy-quest.mjs`，
-盯日志里的 `device_info` 与 `perf` 两条即可判定；若 `fps` 低于目标档，先试 `?fsf=0.85`，再看 `perf_level` 是否自动降档。
 ## Quest 桌面入口：两条路线
 
 | | 怎么做 | 优点 | 代价 |
 |---|---|---|---|
 | **PWA「添加到库」**（推荐日常/演示） | 头显浏览器打开页面 → 菜单 → 添加到库/主屏幕 | 不 sideload、图标走 Meta 正规入口、离线可进（sw 预缓存 4.6MB 资产） | 要在头显里点几下；Pages 域名下才能装 |
-| **最小启动器 APK**（可自动化/兜底） | `node scripts/deploy-quest.mjs --shortcuts=install` | 我能全程命令行完成；两个 applicationId = 两个真图标 | 需要开发者模式 + 允许未知来源；拔线后 localhost 那个失效 |
+| **最小启动器 APK**（可自动化/兜底） | `node ../candy-match3-mr/scripts/deploy-quest.mjs --shortcuts=install` | 我能全程命令行完成；两个 applicationId = 两个真图标 | 需要开发者模式 + 允许未知来源；拔线后 localhost 那个失效 |
+
+> **注**：本文提到的 `scripts/quest-acceptance.mjs`、`deploy-quest.mjs`、`verify-candy-*.mjs` 等脚本
+> 已随糖果 MR 迁至 `cpufreestyle/candy-match3-mr`；下列命令请在那个工作目录里运行。
+> 星核侧对应工具：`scripts/serve-with-probes.mjs`（起服务 + 探针汇聚）、`scripts/sync-pages.mjs`（发布一致性核对）。
 
 两条路的包标识故意错开（APK `com.cpufreestyle.candy.mr` / manifest `ovr_package_name: com.cpufreestyle.candy.mr.pwa`），
 免得装了 APK 又「添加到库」时互相顶掉。
 
-### PWA 侧接线（糖果页）
+### PWA 侧接线
 
-- `webxr/candy.manifest.json`：`display: standalone`（Quest 上 fullscreen 会破坏可安装性）、`orientation: landscape`、含 maskable 图标
-- `start_url` 带 `?launch=pwa&autoxr=mr`：`candy.html` 从桌面冷启动会直接试 `immersive-ar`（摆桌面是这作的主场景），失败退回 `immersive-vr`，再不行留手动按钮——不会出现「图标点了没反应」的死路
-- 站点根按页面路径推导（`location.pathname.replace(/webxr\/.*/, '')`），所以仓库站点是 `/`、GitHub 项目页是 `/candy-match3-mr/`，同一份代码两边都能装
-- 资产 URL 统一带 `?v=ASSET_V`，且必须与 `sw.js` 预缓存清单**逐字一致**——这里踩过坑：清单里写 `/design/candy.shared.json` 而页面请求 `?v=1`，离线首开直接 `Failed to fetch`（星核的 `starcore.shared.json` 同样漏了版本，一并修了）
-- `sw.js` 预缓存改成 `Promise.allSettled` + 缺项告警：原来的 `addAll` 是全有全无，一个文件 404 会让整个 worker 装不上，进而两页都不能离线
-- 验证：`node scripts/verify-candy-pwa.mjs [url]`，脚本会自适应站点前缀（仓库站点 `/` 与项目页 `/candy-match3-mr/` 是两套路径规则，写死绝对路径会只在其中一种下好使）
+星核侧：`webxr/manifest.json` + 根目录 `sw.js`（scope 必须是站点根，否则接管不到 `/design`、`/assets`）。
+candy 侧接线已随页面迁到 `cpufreestyle/candy-match3-mr`。
 
-| 验证对象 | 结果 |
-|---|---|
-| 本地仓库站点 `http://localhost:8080`（站点根） | ALL PASS：manifest/3 图标/SW 接管/预缓存无缺项/**断网冷启动进游戏**/星核离线未被我改坏 |
-| 本地项目页前缀（软链模拟 `/candy-match3-mr/`） | ALL PASS，含断网冷启动 |
-| **线上 Pages** `https://cpufreestyle.github.io/candy-match3-mr` | ALL PASS：SW scope 正确落在 `/candy-match3-mr/`、20 项预缓存（11 GLB + 6 代码 + 3 图标）无缺项、**断网冷启动真进游戏**、`Page.getAppId → com.cpufreestyle.candy.mr` |
+## Quest 桌面快捷图标
 
-「可安装」这条用的是 CDP `Page.getAppId`（它会按清单算出 app id 与 start_url），不是 `beforeinstallprompt`——
-受控 Chrome 会话里后者不触发，拿它当判据会误判成不可装。
-**仍未验证**：头显里点「添加到库」后图标是否真出现在桌面、以及从图标冷启动能否自动进透视（Horizon 是否把库启动计作用户手势）。这两条只能在 Quest 上看，本机 adb 目前无设备。
+启动器 APK 生成器（`quest-launcher/`）与 `scripts/deploy-quest.mjs`、`scripts/quest-acceptance.mjs`、
+`scripts/quest-cdp-diag.mjs` 一起随糖果 MR 迁到 `cpufreestyle/candy-match3-mr`；那边的 README/HANDOVER 有完整用法。
+**星核这边不依赖它们**：装桌面图标用 QW Pages 站点内的「添加到库」即可（见「路线 2」），
+本机跑星核用 `node scripts/serve-with-probes.mjs` + `adb reverse`。
 
-## Quest 桌面快捷图标（quest-launcher/）
-
-点图标 = 一个只干一件事的最小 APK：发 `ACTION_VIEW + BROWSABLE` 把 URL 交给 Quest Browser。
-
-```bash
-node quest-launcher/build.mjs                     # 产出 dist/ 两个 APK（不需要 Gradle，只用 SDK 的 aapt2/d8/apksigner）
-node scripts/deploy-quest.mjs --shortcuts=install # 连装带端口映射一起做
-node scripts/deploy-quest.mjs --shortcuts=uninstall
-```
-
-| 图标 | applicationId | 打开 | 依赖 |
-|---|---|---|---|
-| 糖果 MR | `com.cpufreestyle.candy.mr` | `https://cpufreestyle.github.io/candy-match3-mr/webxr/candy.html?probe=1` | 头显自己的网络 |
-| 糖果 MR·本地（图标带 DEV 角标） | `com.cpufreestyle.candy.mr.dev` | `http://localhost:8080/webxr/candy.html?probe=1` | Mac 在跑 `serve-with-probes.mjs` + `adb reverse`，拔线即失效 |
-
-**为什么是两个 APK 而不是一个 APK 两个入口**：universal launcher 基本按应用主入口出一个图标，
-两个不同 applicationId 才是「两个真图标」的确定做法。
-**为什么不走 Gradle**：本机到 Google Maven 不一定通，而这活儿只需要 `aapt2 / d8 / zipalign / apksigner`，链路越短越可控。
-图标由 `quest-launcher/make-icon.py`（PIL）画，六色糖 + 特殊糖剪影，改样式改那个文件。
-
-### 验证到哪一步
-
-| 层 | 怎么验的 | 结果 |
-|---|---|---|
-| 结构 | `aapt dump badging` + `apksigner verify` | 包名/标签/入口活动/图标齐全，签名有效；APK 77KB 与 81KB；`minSdk 29`（Quest 是 Android 10）、纯 Java 无 native 依赖 |
-| URL 是否真编进去了 | `unzip -p … classes.dex \| strings` | 两条 URL 原样在 dex 里，不是只在源码里 |
-| 装机与入口解析 | Android 14 模拟器（`system-images;android-34;google_apis;arm64-v8a`） | `adb install -r` 两个都 Success；`cmd package resolve-activity -c LAUNCHER` 都能解析到各自入口 |
-| 点击后的行为 | 同上，`am start -n …OpenURLActivity` + logcat | 各自发出 `act=VIEW cat=[BROWSABLE] dat=https://cpufreestyle.github.io/…` / `dat=http://localhost:8080/…`，`AndroidRuntime:E` 里 FATAL 计数 0 |
-| **Quest 上图标是否真出现在桌面** | **未验证** | 头显本轮从 USB 掉线（`adb devices` 空、USB 树里也看不到），装不了 |
-
-装机后还有一处只能在头显上看：Meta launcher 对第三方启动器的归类——图标可能出现在主页，也可能落在「未知来源」分区，
-取决于「设置 → 开发者选项」里是否允许未知来源应用。若没出现，先确认该开关，再看 `adb shell pm list packages | grep candy` 是否真装上了。
 ## 插上头显后的自动验收
 
 ```bash
-node scripts/quest-acceptance.mjs                 # 默认 45s、端口 8080
-node scripts/quest-acceptance.mjs --install       # 顺带装两个桌面图标
-node scripts/quest-acceptance.mjs --seconds=90 --params="probe=1"   # 不想自动进 MR 时手点按钮
+node ../candy-match3-mr/scripts/quest-acceptance.mjs                 # 默认 45s、端口 8080
+node ../candy-match3-mr/scripts/quest-acceptance.mjs --install       # 顺带装两个桌面图标
+node ../candy-match3-mr/scripts/quest-acceptance.mjs --seconds=90 --params="probe=1"   # 不想自动进 MR 时手点按钮
 ```
 
 它做四件事：起带 probe 汇聚的站点 → `adb reverse` →（可选装 APK）→ 拉起页面并收集事件，最后按判据打分：
@@ -273,8 +189,8 @@ node scripts/quest-acceptance.mjs --seconds=90 --params="probe=1"   # 不想自�
 结论表 + 原始事件写入 `docs/quest-acceptance.json`。判据函数 `judge()` 与采集链路各自有自测：
 
 ```bash
-node scripts/quest-acceptance.mjs --simulate            # 判分：正常样本 0 失败 / 异常样本 5 项全被抓到
-node scripts/quest-acceptance.mjs --selftest-capture    # 采集：真起服务、真发 probe、真解析
+node ../candy-match3-mr/scripts/quest-acceptance.mjs --simulate            # 判分：正常样本 0 失败 / 异常样本 5 项全被抓到
+node ../candy-match3-mr/scripts/quest-acceptance.mjs --selftest-capture    # 采集：真起服务、真发 probe、真解析
 ```
 
 没有 USB 线也行：头显「设置 → 开发者选项 → 无线调试」打开后 `adb pair <ip>:<配对端口>` 再 `adb connect <ip>:<端口>`，
