@@ -21,18 +21,22 @@ if (!quest) { console.error('没有可用设备：' + devs.join(', ')); process.
 console.log(`设备 ${quest}`);
 
 if (OPEN) {
+  /* 先杀浏览器再拉起：同一个 URL 的 am start 只会把旧标签切到前台、不会重载，
+     于是「按了不行」测的可能是上一轮的旧文档；而且旧后台 tab 会被节流到 1fps，
+     perf 里 `fps:1 + worstFrameMs:1` 就是它的指纹。 */
+  sh(`${ADB} -s ${quest} shell am force-stop com.oculus.browser`);
+  await new Promise((r) => setTimeout(r, 2000));
   sh(`${ADB} -s ${quest} shell input keyevent KEYCODE_WAKEUP`);
   sh(`${ADB} -s ${quest} reverse tcp:8080 tcp:8080`);
   /* & 必须整体加引号：裸 & 会被设备端 shell 当成后台分隔符，autoxr 就丢了（实测踩过） */
   sh(`${ADB} -s ${quest} shell "am start -a android.intent.action.VIEW -d 'http://localhost:8080/webxr/candy.html?probe=1&debug=1&n=${Date.now()}' com.oculus.browser"`);
-  console.log('已拉起页面，等 20s 加载…');
-  await new Promise((r) => setTimeout(r, 20000));
+  console.log('已拉起页面，轮询等模块就绪（最多 90s）…');
 }
 
 const sock = sh(`${ADB} -s ${quest} shell cat /proc/net/unix`).split('\n').map((x) => x.trim()).filter((x) => x.includes('devtools_remote'));
 const target = sock.map((l) => l.split(' ').pop().replace(/^@/, '')).find((n) => /chrome_devtools_remote|weblayer/.test(n));
 if (!target) { console.error('没有 DevTools 套接字（浏览器可能没在跑）：' + sock.join(', ') || '(无)'); process.exit(1); }
-sh(`${ADB} -s ${quest} forward --remove tcp:${PORT}`).trim();
+try { sh(`${ADB} -s ${quest} forward --remove tcp:${PORT}`); } catch (e) { /* 没有旧监听时 adb 会报错，不是故障 */ }
 sh(`${ADB} -s ${quest} forward tcp:${PORT} localabstract:${target}`);
 
 const { chromium } = await import('/tmp/qwenwork/node_modules/playwright/index.mjs').catch(async () => await import('playwright'));
@@ -46,7 +50,19 @@ const errs = [];
 p.on('pageerror', (e) => errs.push('PAGEERROR: ' + String(e.message).slice(0, 150)));
 p.on('console', (m) => { if (m.type() === 'error') errs.push('console: ' + m.text().slice(0, 140)); });
 
-const st = await p.evaluate(() => {
+/* 等 hook 出现再读状态：USB reverse 下 4.6MB + 模块图比想象慢，固定等 20s 会把
+   「还在加载」误读成「页面坏了」。 */
+let st = null;
+for (let i = 0; i < 60; i++) {
+  await new Promise((r) => setTimeout(r, 1500));
+  st = await p.evaluate(() => {
+    const D = window.__candyDebug;
+    return D ? { ready: true, mesh: D.candyMesh.flat().filter(Boolean).length, glb: performance.getEntriesByType('resource').filter((r) => r.name.includes('.glb')).length } : { ready: false, glb: performance.getEntriesByType('resource').filter((r) => r.name.includes('.glb')).length };
+  }).catch(() => null);
+  if (st && st.ready) break;
+}
+console.log('就绪轮询:', JSON.stringify(st));
+st = await p.evaluate(() => {
   const D = window.__candyDebug, X = D && D.xrState;
   return {
     build: (window.__candyDebug && window.__candyDebug.build) || null, hook: !!D,
