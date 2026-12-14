@@ -33,9 +33,16 @@ if (OPEN) {
   console.log('已拉起页面，轮询等模块就绪（最多 90s）…');
 }
 
-const sock = sh(`${ADB} -s ${quest} shell cat /proc/net/unix`).split('\n').map((x) => x.trim()).filter((x) => x.includes('devtools_remote'));
-const target = sock.map((l) => l.split(' ').pop().replace(/^@/, '')).find((n) => /chrome_devtools_remote|weblayer/.test(n));
-if (!target) { console.error('没有 DevTools 套接字（浏览器可能没在跑）：' + sock.join(', ') || '(无)'); process.exit(1); }
+/* 浏览器冷启动后套接字要几秒才出现，轮询别一击即溃 */
+let target = null;
+for (let i = 0; i < 20 && !target; i++) {
+  await new Promise((r) => setTimeout(r, 1500));
+  const sock = sh(`${ADB} -s ${quest} shell cat /proc/net/unix`).split('\n').map((x) => x.trim()).filter((x) => x.includes('devtools_remote'));
+  target = sock.map((l) => l.split(' ').pop().replace(/^@/, '')).find((n) => /chrome_devtools_remote|weblayer/.test(n));
+  if (!target && i === 4) console.log('  · 还没有 DevTools 套接字（浏览器可能还在启动/没解压完）…');
+}
+const sock = [];
+if (!target) { console.error('30s 内没有出现 DevTools 套接字——浏览器可能没成功启动，或需在头显设置里开启 USB 调试。'); process.exit(1); }
 try { sh(`${ADB} -s ${quest} forward --remove tcp:${PORT}`); } catch (e) { /* 没有旧监听时 adb 会报错，不是故障 */ }
 sh(`${ADB} -s ${quest} forward tcp:${PORT} localabstract:${target}`);
 
