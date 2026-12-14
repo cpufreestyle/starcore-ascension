@@ -9,7 +9,7 @@
 仓库：`https://github.com/cpufreestyle/starcore-ascension`
 本地目录：`repo/starcore-ascension`（真实目录）。`repo/gamejam-2027` 已改为**指向它的软链**，
 　　　　　只为兼容另一条会话里 54 处跨仓引用与历史命令，不是第二个副本。
-在线可玩：<https://3yjvevrl.qwenwork.host/>（QW Pages，**V28**：8 级高清重贴 + 各向异性 + 三轴旋转 + 音效 + PWA 离线）
+在线可玩：<https://3yjvevrl.qwenwork.host/>（QW Pages，**V30**：8 级高清重贴 + 各向异性 + 三轴旋转 + 音效 + PWA 离线；糖果 MR 已迁出，本站点只提供星核）
 　　　　　`https://cpufreestyle.github.io/starcore-ascension/webxr/`（GitHub Pages，国内网络常不通）
 
 ## 目录
