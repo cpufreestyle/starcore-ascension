@@ -626,10 +626,11 @@ xrState.adjust = false;
 xrState.dragging = false;
 xrState.dragCtl = -1;   // 按住扳机正在拖棋盘的那只手（-1 = 无）
 xrState.base = { pos: new THREE.Vector3(0, 0, 0), quat: new THREE.Quaternion(), scale: 1 };
-xrState.off = { x: 0, y: 0, z: 0, yaw: 0, scale: 1 };
+xrState.off = { x: 0, y: 0, z: 0, yaw: 0, scale: 1, rot: new THREE.Quaternion() };
 
 function resetAdjust() {
   xrState.off.x = xrState.off.y = xrState.off.z = xrState.off.yaw = 0;
+  xrState.off.rot.identity();
   xrState.off.scale = 1;
 }
 
@@ -656,7 +657,10 @@ function applyBoardTransform() {
   boardBase(_bpos, _bquat);
   xrGroup.position.set(_bpos.x + o.x, _bpos.y + o.y, _bpos.z + o.z);
   _yawQ.setFromAxisAngle(_upAxis, o.yaw);
-  xrGroup.quaternion.copy(_bquat).multiply(_yawQ);
+  /* off.rot = 直接操纵得到的三轴朝向增量（右乘 = 绕盘子自身的轴转，
+     所以盘子转向后倾斜方向也跟着转，不会钉死在世界轴上）；
+     o.yaw 保留给面板 ⟲⟳ 做精确微调。 */
+  xrGroup.quaternion.copy(_bquat).multiply(_yawQ).multiply(xrState.off.rot);
   xrGroup.scale.setScalar((xrState.base.scale || 1) * o.scale);
 }
 
@@ -737,41 +741,40 @@ const MOVE_CLAMP = 1.2;   // 单指拖拽同样限幅：掠射角下射线交点
 const DRAG_DEAD = Math.max(0.02, Number(new URLSearchParams(location.search).get('dead') ?? 0.05));
 xrState.pressHit = null;
 xrState.dragUsed = [false, false];
-xrState.pressRoll = 0; xrState.yaw0 = 0;
+xrState.pressQ = [null, null];   // 每只手按下瞬间的朝向快照
+xrState.pressHF = null;        // 两手位姿快照（裸手 wrist / 手柄 grip）
+xrState.rot0 = new THREE.Quaternion();
+xrState.rotReported = false;
 
-/* 单手转角度：取手柄绕"射线自身轴"的滚转量。选它是因为绕自身轴旋转不改变射线
-   方向 —— 平移与旋转天然解耦，不会一转身棋盘就跟着飞。三个参数都能现场调：
-   ?rolldead=4（起量的度数） ?rollgain=1 ?rollsign=-1（方向不对就改成 1，不用等我改码） */
+/* ---- 直接旋转盘子：三轴跟随手姿态，手柄与裸手同一条路 ----
+   走过的两个弯路都记在这：①"绕射线自身轴的滚转"——朝下指桌面时射线≈竖直，
+   参考系退化，等于没输入；②"水平 heading + elevation 分解"——只有两轴，
+   还要按姿态挑参考轴。正解是不做分解：直接取姿态的相对旋转增量 q0⁻¹·q1，
+   天然是完整三轴、无退化分支。?rotdead=4 调起量角度（度），防手抖误转。 */
 const _rq = new URLSearchParams(location.search);
-const ROLL_DEAD = (Math.max(0, Number(_rq.get('rolldead') ?? 4)) * Math.PI) / 180;
-const ROLL_GAIN = Math.max(0.2, Math.min(3, Number(_rq.get('rollgain') ?? 1)));
-const ROLL_SIGN = _rq.get('rollsign') === '1' ? 1 : -1;
+const ROT_DEAD = (Math.max(0, Number(_rq.get('rotdead') ?? 4)) * Math.PI) / 180;
 const _rF = new THREE.Vector3(), _rX = new THREE.Vector3(), _rT = new THREE.Vector3();
 const _rollQ = new THREE.Quaternion();
+const _rq0 = new THREE.Quaternion(), _rq1 = new THREE.Quaternion(), _rq2 = new THREE.Quaternion(), _rq3 = new THREE.Quaternion();
 const wrapPi = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-/* 转角度用什么输入？先试的是"绕射线自身轴的滚转"，结果朝下指时失效：
-   棋盘摆在桌面上，玩家自然朝下指着它 —— 此时射线≈世界竖直轴，滚转参考系
-   退化（旧代码直接 return 0，等于整个通道被关掉）。
-   改用"水平面朝向角(heading)"：按姿态自动挑一条水平投影更稳的轴 ——
-     射线接近竖直(|fwd.y|>0.6) → 用局部 X 轴（手柄侧向，此时它是水平的）
-     否则 → 用射线本身
-   两条轴都投影到水平面取 atan2，得到与姿态无关的连续转角。 */
-function twistPose(q) {
-  _rF.set(0, 0, -1).applyQuaternion(q);
-  _rX.set(1, 0, 0).applyQuaternion(q);
-  const useX = Math.abs(_rF.y) > 0.6;
-  const v = useX ? _rX : _rF;
-  _rT.set(v.x, 0, v.z);
-  const len = Math.hypot(_rT.x, _rT.z);
-  if (len < 0.08) return null;        // 该轴几乎竖直，heading 不可靠 → 本帧不转
-  return { ang: Math.atan2(_rT.z, _rT.x), mode: useX ? 'x-axis' : 'ray', tilt: +_rF.y.toFixed(2) };
+/** 相对旋转增量 delta = q0⁻¹ · q1（body frame = "手握着盘子转"的直觉） */
+function rotDelta(q0, q1, out) { return out.copy(q0).invert().multiply(q1); }
+/** 合成 new = rot0 · delta：每帧从快照算绝对增量，不逐帧累加，故不漂移 */
+function applyRotDelta(rot0, delta, out) { return out.copy(rot0).multiply(delta); }
+/** 两手融合：q 与 -q 同旋转，先对齐半球再 slerp；tmp 必须独立于 out 否则自毁源数据 */
+function blendRot(a, b, out, tmp) {
+  out.copy(a);
+  if (a.dot(b) < 0) { tmp.copy(b).invert(); b = tmp; }
+  return out.slerp(b, 0.5);
 }
-function applyRoll(cur) {
-  if (cur == null || xrState.pressRoll == null) return false;
-  const dr = wrapPi(cur - xrState.pressRoll) * ROLL_GAIN * ROLL_SIGN;
-  if (Math.abs(dr) < ROLL_DEAD) return false;
-  xrState.off.yaw = wrapPi(xrState.yaw0 + dr);
-  return true;
+function angleOf(q) { return 2 * Math.acos(Math.min(1, Math.abs(q.w))); }
+/** 纯函数：单手取该手增量；双手取两手增量融合 */
+function rotFromPoses(pressQ, curQ, pressH, curH) {
+  if (pressH && curH && pressH[0] && pressH[1] && curH[0] && curH[1]) {
+    return blendRot(rotDelta(pressH[0], curH[0], _rq0), rotDelta(pressH[1], curH[1], _rq1), _rq2, _rq3);
+  }
+  if (pressQ && curQ) return rotDelta(pressQ, curQ, _rq0);
+  return null;
 }
 
 /* 拖拽推进（抽成函数：帧循环与调试钩子共用同一份逻辑，便于真机前先在桌面证伪） */
@@ -1157,6 +1160,38 @@ const _handPos = [new THREE.Vector3(), new THREE.Vector3()];
    否则两手交换位置时 GW 快照的连线角度反号、旋转方向错乱。
    （手柄 fallback 的 grips[] 按 three 的 index 绑定，Meta 设备实测 0=left；
    顺序不同的设备最多影响手柄 fallback，裸手主路径不受影响。） */
+/* 手/手柄位姿（位置 + 朝向）：裸手取 wrist 关节 orientation，手柄取 grip 世界四元数。
+   朝向是三轴旋转的输入源。槽位按 handedness 固定左右——inputSources 顺序不保证。 */
+function handFrames() {
+  const out = [null, null];
+  const srcs = renderer.xr.getSession()?.inputSources;
+  const frame = renderer.xr.getFrame?.();
+  const refSpace = renderer.xr.getReferenceSpace();
+  if (!srcs) return out;
+  for (const src of srcs) {
+    const slot = src.handedness === 'left' ? 0 : src.handedness === 'right' ? 1 : null;
+    if (slot === null) continue;
+    if (frame && refSpace && src.hand && src.hand.size) {
+      const wrist = src.hand.get('wrist');
+      const jp = wrist ? frame.getJointPose(wrist, refSpace) : null;
+      if (jp) {
+        const o = jp.transform.orientation, q = _hfQ[slot];
+        q.set(o.x, o.y, o.z, o.w);
+        _hfP[slot].set(jp.transform.position.x, jp.transform.position.y, jp.transform.position.z);
+        out[slot] = { pos: _hfP[slot], quat: q };
+        continue;
+      }
+    }
+    const g = grips[slot];
+    if (g && g.visible) {
+      out[slot] = { pos: g.getWorldPosition(_hfP[slot]), quat: g.getWorldQuaternion(_hfQ[slot]) };
+    }
+  }
+  return out;
+}
+const _hfP = [new THREE.Vector3(), new THREE.Vector3()];
+const _hfQ = [new THREE.Quaternion(), new THREE.Quaternion()];
+
 function handPositions() {
   const out = [null, null];
   const srcs = renderer.xr.getSession()?.inputSources;
@@ -1200,6 +1235,12 @@ for (let i = 0; i < 2; i++) {
   });
   c.addEventListener('selectstart', () => {
     xrState.hands[i] = true;
+    /* 快照必须在任何分支之前：上一版记在双手分支的 return 之后，
+       导致双手抓握时旋转基准从未建立。 */
+    xrState.pressQ[i] = _rq1.setFromRotationMatrix(c.matrixWorld).clone();
+    xrState.rot0.copy(xrState.off.rot);
+    xrState.pressHF = handFrames().map(h => h ? h.quat.clone() : null);
+    xrState.rotReported = false;
     /* 不再要求先进「调整」模式：按住棋盘直接拖就能搬 —— 按钮只留作微调/旋转/复位。 */
     if (!xrState.placed) return;
     if (pickUI(c)) { xrState.dragCtl = -1; return; }   // 点的是按钮，不是拖棋盘
@@ -1226,13 +1267,10 @@ for (let i = 0; i < 2; i++) {
       xrState.grab.x = xrState.grab.z = 0;
     }
     xrState.pressHit = { x: _hitP.x, z: _hitP.z };   // 起点：与当前交点比出死区
-    const tp = twistPose(_rollQ.setFromRotationMatrix(c.matrixWorld));
-    xrState.pressRoll = tp ? tp.ang : null;
-    xrState.yaw0 = xrState.off.yaw;
-    // 真机姿态诊断：把手柄实际轴向回报一次，方向/退化与否不再靠推断
-    _rF.set(0, 0, -1).applyQuaternion(_rollQ.setFromRotationMatrix(c.matrixWorld));
-    probeEvt('twist_press', { mode: tp ? tp.mode : 'unstable', ang: tp ? +(tp.ang * 180 / Math.PI).toFixed(1) : null,
-      fwd: [+_rF.x.toFixed(2), +_rF.y.toFixed(2), +_rF.z.toFixed(2)], dead: +(ROLL_DEAD * 180 / Math.PI).toFixed(1) });
+    // 真机姿态诊断：回报按下瞬间的手柄前向，方向对不对不再靠推断
+    _rF.set(0, 0, -1).applyQuaternion(_rq1.setFromRotationMatrix(c.matrixWorld));
+    probeEvt('twist_press', { slot: i, fwd: [+_rF.x.toFixed(2), +_rF.y.toFixed(2), +_rF.z.toFixed(2)],
+      deadDeg: +(ROT_DEAD * 180 / Math.PI).toFixed(1) });
     xrState.dragging = false;
     xrState.dragReported = false; xrState.rollReported = false;
     xrState.dragUsed[i] = false;
@@ -1959,7 +1997,7 @@ renderer.setAnimationLoop((t) => {
       if (h0 && h1) {
         const d = GW.delta(xrState.gw, h0.x, h0.y, h0.z, h1.x, h1.y, h1.z);
         xrState.off.x = d.x; xrState.off.y = d.y; xrState.off.z = d.z;
-        xrState.off.yaw = d.yaw; xrState.off.scale = d.scale;
+        xrState.off.scale = d.scale;   // 旋转交给 off.rot，避免双计数
       }
     } else if (xrState.dragCtl >= 0) {
       boardBase(_tmpBPos, _tmpBQ);
@@ -1976,10 +2014,23 @@ renderer.setAnimationLoop((t) => {
             probeEvt('drag_apply', { ctl: xrState.dragCtl, x: +xrState.off.x.toFixed(3), z: +xrState.off.z.toFixed(3) });
           }
         }
-        // 手柄在水平面内转向（heading 变化）→ 棋盘转角度；朝下指桌面时走局部 X 轴
-        if (applyRoll((() => { const t = twistPose(_rollQ.setFromRotationMatrix(dc.matrixWorld)); return t ? t.ang : null; })()) && !xrState.rollReported) {
-          xrState.rollReported = true;
-          probeEvt('roll_apply', { ctl: xrState.dragCtl, yaw: +(xrState.off.yaw * 180 / Math.PI).toFixed(1) });
+      }
+    }
+    /* ---- 三轴旋转：单手/双手、手柄/裸手共用同一段（不分支、不退化）---- */
+    if (xrState.hands[0] || xrState.hands[1]) {
+      const two = xrState.hands[0] && xrState.hands[1];
+      const slot = xrState.hands[1] ? 1 : 0;
+      const cc = controllers[slot];
+      const curQ = cc && cc.visible ? _rollQ.setFromRotationMatrix(cc.matrixWorld) : null;
+      const curH = two ? handFrames().map(h => h ? h.quat : null) : null;
+      const d = rotFromPoses(two ? null : xrState.pressQ[slot], curQ, xrState.pressHF, curH);
+      if (d && angleOf(d) > ROT_DEAD) {
+        applyRotDelta(xrState.rot0, d, xrState.off.rot);
+        xrState.dragUsed[slot] = true;          // 转动盘子不算点按，别顺手合成
+        if (!xrState.rotReported) {
+          xrState.rotReported = true;
+          const e = new THREE.Euler().setFromQuaternion(xrState.off.rot, 'YXZ');
+          probeEvt('rot_apply', { two, deg: [e.y, e.x, e.z].map(v => +(v * 180 / Math.PI).toFixed(1)) });
         }
       }
     }
@@ -2154,21 +2205,44 @@ if (new URLSearchParams(location.search).get('debug')) {
     gw: { snap: (a, b, off) => GW.snap(...a, ...b, off ?? xrState.off), delta: (s, a, b, o) => GW.delta(s, ...a, ...b, o) },
     device: () => XR_DEVICE,
     gwActive: () => !!xrState.gw,
-    rollOf: (x, y, z, w) => { const t = twistPose(new THREE.Quaternion(x, y, z, w)); return t ? { ang: t.ang, mode: t.mode, tilt: t.tilt } : null; },
-    simTwist: (dRad, dx, dz) => {
-      boardBase(_tmpBPos, _tmpBQ);
-      xrState.pressHit = { x: _tmpBPos.x + xrState.off.x, z: _tmpBPos.z + xrState.off.z };
-      xrState.grab.x = 0; xrState.grab.z = 0;
-      xrState.dragging = false; xrState.dragUsed = [false, false];
-      xrState.dragCtl = 0; xrState.hands[0] = true;
-      xrState.pressRoll = 0; xrState.yaw0 = xrState.off.yaw;
-      const yawBefore = xrState.off.yaw;
-      const turned = applyRoll(dRad);
-      const moved = (dx || dz) ? dragStep(xrState.pressHit.x + (dx || 0), xrState.pressHit.z + (dz || 0)) : false;
-      return { turned, yawDeg: +(xrState.off.yaw * 180 / Math.PI).toFixed(2), yawBeforeDeg: +(yawBefore * 180 / Math.PI).toFixed(2),
-               deadDeg: +(ROLL_DEAD * 180 / Math.PI).toFixed(1), sign: ROLL_SIGN, gain: ROLL_GAIN,
-               off: { x: +xrState.off.x.toFixed(4), z: +xrState.off.z.toFixed(4) }, moved };
+    /** 纯函数直测：两手增量融合（半球对齐、tmp 是否自毁源数据） */
+    rotCompose: (axA, degA, axB, degB) => {
+      const V = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
+      const qa = new THREE.Quaternion().setFromAxisAngle(V[axA] || V.y, degA * Math.PI / 180);
+      const qb = new THREE.Quaternion().setFromAxisAngle(V[axB] || V.y, degB * Math.PI / 180);
+      const e = new THREE.Euler().setFromQuaternion(blendRot(qa, qb, new THREE.Quaternion(), new THREE.Quaternion()), 'YXZ');
+      return { yaw: +(e.y * 180 / Math.PI).toFixed(2), pitch: +(e.x * 180 / Math.PI).toFixed(2), roll: +(e.z * 180 / Math.PI).toFixed(2) };
     },
+    /** 模拟"手带着盘子绕某轴转 deg 度"，走产品同一批纯函数 */
+    simRot: (axis, deg) => {
+      const V = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
+      xrState.off.rot.identity(); xrState.rot0 = new THREE.Quaternion(); xrState.pressHF = null;
+      const pressQ = new THREE.Quaternion();
+      const curQ = new THREE.Quaternion().setFromAxisAngle(V[axis] || V.y, deg * Math.PI / 180);
+      const d = rotFromPoses(pressQ, curQ, null, null);
+      const applied = !!(d && angleOf(d) > ROT_DEAD);
+      if (applied) { applyRotDelta(xrState.rot0, d, xrState.off.rot); applyBoardTransform(); }
+      const e = new THREE.Euler().setFromQuaternion(xrState.off.rot, 'YXZ');
+      return { applied, deadDeg: +(ROT_DEAD * 180 / Math.PI).toFixed(1),
+               eulerDeg: { yaw: +(e.y * 180 / Math.PI).toFixed(2), pitch: +(e.x * 180 / Math.PI).toFixed(2), roll: +(e.z * 180 / Math.PI).toFixed(2) } };
+    },
+    /** 两手各给一个旋转：验证融合路径 */
+    simRotTwo: (axA, degA, axB, degB) => {
+      const V = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
+      const Q = (ax, dg) => new THREE.Quaternion().setFromAxisAngle(V[ax], dg * Math.PI / 180);
+      xrState.off.rot.identity(); xrState.rot0 = new THREE.Quaternion();
+      const pressH = [new THREE.Quaternion(), new THREE.Quaternion()];
+      const curH = [Q(axA, degA), Q(axB, degB)];
+      const d = rotFromPoses(null, null, pressH, curH);
+      const applied = !!(d && angleOf(d) > ROT_DEAD);
+      if (applied) { applyRotDelta(xrState.rot0, d, xrState.off.rot); applyBoardTransform(); }
+      const e = new THREE.Euler().setFromQuaternion(xrState.off.rot, 'YXZ');
+      return { applied, eulerDeg: { yaw: +(e.y * 180 / Math.PI).toFixed(2), pitch: +(e.x * 180 / Math.PI).toFixed(2), roll: +(e.z * 180 / Math.PI).toFixed(2) } };
+    },
+    boardUp: () => { xrGroup.updateMatrixWorld(true);
+      const q = xrGroup.getWorldQuaternion(new THREE.Quaternion());
+      const v = new THREE.Vector3(0, 1, 0).applyQuaternion(q);
+      return [+v.x.toFixed(3), +v.y.toFixed(3), +v.z.toFixed(3)]; },
     simDrag: (dx, dz) => {
       boardBase(_tmpBPos, _tmpBQ);
       xrState.pressHit = { x: _tmpBPos.x + xrState.off.x, z: _tmpBPos.z + xrState.off.z };
@@ -2186,7 +2260,7 @@ if (new URLSearchParams(location.search).get('debug')) {
       else {
         const d = GW.delta(xrState.gw, a[0], a[1], a[2], b[0], b[1], b[2]);
         xrState.off.x = d.x; xrState.off.y = d.y; xrState.off.z = d.z;
-        xrState.off.yaw = d.yaw; xrState.off.scale = d.scale;
+        xrState.off.scale = d.scale;   // 旋转交给 off.rot，避免双计数
         applyBoardTransform();
       }
       return { snapBuilt: true, pos: xrGroup.position.toArray().map((n) => +n.toFixed(3)), scale: +xrGroup.scale.x.toFixed(3) };
