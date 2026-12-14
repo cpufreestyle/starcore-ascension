@@ -1209,6 +1209,7 @@ function probePerf(t) {
 if (new URLSearchParams(location.search).get('debug') === '1') {
   window.__candyDebug = {
     game, candyMesh, keyOf, fx, renderer, xrState, boardRoot, reticle, placeNow,
+    build: BUILD,
     startReposition, HANDLE, handleMesh, hitHandle,
     get grab() { return grab; }, beginGrab, endGrab, applyGrab, ORIENT, ctrlPose, boardHit,
     probes: () => PROBE_BUF.slice(),
