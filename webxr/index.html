@@ -756,7 +756,6 @@ const ROT_DEAD = (Math.max(0, Number(_rq.get('rotdead') ?? 4)) * Math.PI) / 180;
 const _rF = new THREE.Vector3(), _rX = new THREE.Vector3(), _rT = new THREE.Vector3();
 const _rollQ = new THREE.Quaternion();
 const _rq0 = new THREE.Quaternion(), _rq1 = new THREE.Quaternion(), _rq2 = new THREE.Quaternion(), _rq3 = new THREE.Quaternion();
-const wrapPi = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 /** 相对旋转增量 delta = q0⁻¹ · q1（body frame = "手握着盘子转"的直觉） */
 function rotDelta(q0, q1, out) { return out.copy(q0).invert().multiply(q1); }
 /** 合成 new = rot0 · delta：每帧从快照算绝对增量，不逐帧累加，故不漂移 */
