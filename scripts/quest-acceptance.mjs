@@ -261,6 +261,11 @@ const devs = run(['devices']).stdout.split('\n').slice(1).filter((l) => /\tdevic
   // 自测：喂两组合成事件（一好一坏），证明判分链路本身可信
   const good = [
     { name: 'device_info', data: { ua: 'QuestBrowser/13.0', ar: true, vr: true, glbMB: 4.63, assetSrc: 'web', device: 'quest' } },
+    { name: 'inputs', data: [{ mode: 'tracked-pointer', hand: false, handedness: 'right', profiles: ['oculus-touch'] }, { mode: 'tracked-pointer', hand: true, handedness: 'left' }] },
+    { name: 'xr_input', data: { type: 'selectstart', hand: false, mode: 'tracked-pointer' } },
+    { name: 'xr_input', data: { type: 'select', hand: false, mode: 'tracked-pointer' } },
+    { name: 'xr_input', data: { type: 'squeezestart', hand: false, mode: 'tracked-pointer' } },
+    { name: 'hand_intents', data: { kinds: ['grab@2,3'] } },
     { name: 'session_start', data: { mode: 'ar', placement: 'hit-test', features: ['local-floor', 'hit-test', 'hand-tracking'], ladderDepth: 0 } },
     { name: 'board_placed', data: { method: 'reticle' } },
     { name: 'perf', data: { xr: 'ar', fps: 88, worstFrameMs: 11.4, tris: 54738, calls: 67, level: 0 } },
@@ -270,6 +275,8 @@ const devs = run(['devices']).stdout.split('\n').slice(1).filter((l) => /\tdevic
   ];
   const bad = [
     { name: 'device_info', data: { ua: 'PicoBrowser/1.2.0', ar: true, glbMB: 12.98, assetSrc: 'export', device: 'pico' } },
+    { name: 'inputs', data: [] },          // 运行时一个输入源都没交：手柄手势当然全无响应
+    { name: 'loop_error', data: { msg: "Cannot read properties of undefined (reading 'quaternion')" } },
     { name: 'session_start', data: { mode: 'ar', placement: 'viewer-offset', features: ['local-floor', 'dom-overlay'], ladderDepth: 0 } },
     { name: 'perf', data: { xr: 'ar', fps: 41, worstFrameMs: 27.6, tris: 54738, calls: 67, level: 2 } },
     { name: 'perf', data: { xr: 'ar', fps: 44, worstFrameMs: 25.1, tris: 54738, calls: 67, level: 2 } },
