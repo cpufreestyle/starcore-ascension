@@ -722,7 +722,19 @@ addEventListener('pointerdown', (e) => {
 /* XR select：手柄射线 */
 renderer.xr.addEventListener('sessionstart', () => {
   const session = renderer.xr.getSession();
-  for (const input of session.inputSources || []) { /* 空间点击统一走 select */ }
+  /* 输入源实况：targetRayMode / 是否手 / 利手 / profiles。
+     「手柄和手势都无法操作」必须先回答「运行时到底把哪些输入源交给了页面」。 */
+  probeEvt('inputs', ([...(session.inputSources || [])]).map((x) => ({
+    mode: x.targetRayMode, hand: !!x.hand, handedness: x.handedness, profiles: (x.profiles || []).slice(0, 2),
+  })));
+  let _inAt = 0;
+  const ping = (type, src) => {
+    const now = performance.now();
+    if (now - _inAt < 300) return;                       // 节流：连按也不刷屏
+    _inAt = now;
+    probeEvt('xr_input', { type, hand: !!(src && src.hand), mode: src && src.targetRayMode, handedness: src && src.handedness });
+  };
+  for (const t of ['select', 'selectstart', 'squeeze', 'squeezestart']) session.addEventListener(t, (ev) => ping(t, ev.target && ev.target.inputSource));
   session.addEventListener('select', (ev) => {
     if (grab) return;                                  // 正握着棋盘时，扳机不落到格子上
     if (xrState.mode === 'ar' && !xrState.placed) { placeNow('select'); return; }   // 命中环有就用，没有按视线前方放
@@ -961,10 +973,16 @@ function sampleHands(t, frame) {
     if (xrState.input) xrState.input.handsLive = true;
     const slot = handSlotFor(src);
     const joints = readJoints(frame, refSpace, src, slot);
-    onHandIntents(src, slot, driveHandWorld(slot, joints), frame);
+    const intents = driveHandWorld(slot, joints);
+    if (intents.length) window.__lastIntents = intents;
+    onHandIntents(src, slot, intents, frame);
   }
   // 每 2 秒回报一次手部可用性：真机上「手势到底有没有生效」必须有可核查的证据
   // （星核那边 select 事件回报 0 次就是因为没有这类探针，只能靠猜）
+  if (frame && t - (window.__handIntentAt || 0) > 2500 && window.__lastIntents) {
+    window.__handIntentAt = t;
+    probeEvt('hand_intents', { kinds: window.__lastIntents.map((x) => x.type + (x.cell ? '@' + x.cell.r + ',' + x.cell.c : '')) });
+  }
   if (frame && t - handProbeAt > 2000) {
     handProbeAt = t;
     const slots = [...handCtl.values()];
@@ -1033,7 +1051,17 @@ function toast(msg) {
 
 /* ---------- 主循环 ---------- */
 const clock = new THREE.Clock();
-renderer.setAnimationLoop((t, frame) => {
+/* 循环里任何一帧抛异常，rAF 不会停但那一帧的 render 不会执行——
+   真机观感就是「画面还在、手柄手势全都毫无反应」，而且没有任何报错可见。
+   所以整帧包住，把异常送进探针；这是本轮「VR/MR 全无操作」的第一嫌疑。 */
+let _loopErrAt = 0;
+function loopErr(e) {
+  const now = performance.now();
+  if (now - _loopErrAt < 4000) return;
+  _loopErrAt = now;
+  try { new Image().src = '../__xrev?n=loop_error&d=' + encodeURIComponent(JSON.stringify({ msg: String(e && e.message || e).slice(0, 140), stack: String(e && e.stack || '').split('\n')[1]?.trim().slice(0, 120) || '' })); } catch (_) {}
+}
+function xrFrame(t, frame) {
   const dt = clock.getDelta();
   const loopT0 = performance.now();
   // 位移动画
@@ -1087,6 +1115,9 @@ renderer.setAnimationLoop((t, frame) => {
   _pf.worst = Math.max(_pf.worst, loopMs);
   if (renderer.xr.isPresenting) perfWatch(t, (1000 / (perfState.targetRate || frameRateOf() || 72)) * 1.15);
   probePerf(t);
+}
+renderer.setAnimationLoop((t, frame) => {
+  try { xrFrame(t, frame); } catch (e) { loopErr(e); try { renderer.render(scene, camera); } catch (_) {} }
 });
 probeEvt('boot_ok', { grid: GRID, cell: CELL });
 

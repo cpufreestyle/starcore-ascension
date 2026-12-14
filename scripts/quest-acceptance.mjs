@@ -62,6 +62,19 @@ export function judge(events, opts = {}) {
   const placed = last('board_placed');
   add('棋盘成功放置', !!placed, placed ? `方式=${placed.data?.method || 'reticle?'}` : '没放置过（没命中蓝环/没扣扳机）',
     'viewer-offset 是没给 hit-test 时的兜底，同样算放置成功');
+  /* 「手柄手势全都无响应」必须先分清是哪一环断了：
+     loop_error = 页面每帧在抛异常（画面在但逻辑死了）
+     inputs 为空 = 运行时没把输入源交给页面
+     xr_input 为 0 = 输入源在但事件没到（监听挂错对象）
+     hand_intents 全空 = 关节读到了但意图判定没产出 */
+  const inputs = last('inputs');
+  const xrInputs = all('xr_input');
+  add('输入源清单', !!inputs, inputs ? JSON.stringify(inputs.data).slice(0, 90) : '没有 inputs 上报', '空数组 = 运行时没交输入源');
+  add('输入事件到达', xrInputs.length > 0, `${xrInputs.length} 次（${[...new Set(xrInputs.map((x) => x.data.type))].join('/') || '无'}）`, '0 次 = select/squeeze 监听没生效');
+  const li = last('loop_error');
+  add('渲染循环异常', li === undefined, li ? String(li.data?.msg || '').slice(0, 80) : '无 loop_error（循环健康）', '出现即解释「画面在但全无操作」');
+  const hi = last('hand_intents');
+  add('手势意图产出', hi ? (hi.data.kinds.length > 0 ? null : false) : null, hi ? JSON.stringify(hi.data.kinds).slice(0, 80) : '没有 hand_intents', '空数组 = 关节在但意图判定为空');
   const ss = last('session_start');
   const gesture = last('autoxr_needs_gesture') || last('session_fail');
   add('会话特性谈判结果', !!ss, ss ? `placement=${ss.data?.placement} features=${Array.isArray(ss.data?.features) ? ss.data.features.join('/') : ss.data?.features}` : '没抓到 session_start',
