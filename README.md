@@ -9,7 +9,12 @@
 仓库：`https://github.com/cpufreestyle/starcore-ascension`
 本地目录：`repo/starcore-ascension`（真实目录）。`repo/gamejam-2027` 已改为**指向它的软链**，
 　　　　　只为兼容另一条会话里 54 处跨仓引用与历史命令，不是第二个副本。
-在线可玩：<https://3yjvevrl.qwenwork.host/>（QW Pages，**V30**：8 级高清重贴 + 各向异性 + 三轴旋转 + 音效 + PWA 离线；糖果 MR 已迁出，本站点只提供星核）
+在线可玩：<https://3yjvevrl.qwenwork.host/>（QW Pages：**8 级高清重贴 + 各向异性 + 三轴旋转 + 音效 + PWA 离线；糖果 MR 已迁出，本站点只提供星核**）
+　　　　　线上一致性以 `node scripts/sync-pages.mjs --check --live` 为准（**2026-12-15 09:30 退出码 0**：
+　　　　　31 条预缓存全 2xx、MIME 无异常、部署集与仓库逐字节一致）。
+　　　　　⚠️ 此处原先写的站点序号「V30」**我没有留存发布回执可证**（上一轮成功回执是 V29，其后为修
+　　　　　`sw.js` 盲点又重发一次但未记序号）。缓存名 `starcore-pwa-v8` 与发布序号之间**没有对应关系**，
+　　　　　不要试图用前者反推后者；需要准确值请查 QW Pages 控制台。
 　　　　　`https://cpufreestyle.github.io/starcore-ascension/webxr/`（GitHub Pages，国内网络常不通）
 
 ## 目录
@@ -93,7 +98,7 @@ python3 .agents/skills/threejs-to-spatial/scripts/score_admission.py \
 | Quest 3 WebXR 支持 | ✅ 设备自检回报 `vr:true, ar:true, gpu:Adreno 740` | 本机 http.server 访问日志 |
 | Spatial 迁移 Phase 1–3 | ✅ 全部通过官方校验器 | 见下「迁移工件」 |
 | admission 打分 | ✅ **97.89 / degraded_approved / admitted / 0 硬阻断** | `spatial-app/migration/admission-report.json` |
-| Kotlin 规则引擎 | ✅ **32 个单元测试全过**（规则 10 + 锚点数学 11 + JSON 解析 11） | `:app:testDebugUnitTest` |
+| Kotlin 规则引擎 | ✅ **39 个单元测试全过**（规则 10 + 锚点数学 11 + JSON 解析 11 + 三轴旋转 7；另有模板自带 1 个不计入） | `spatial-app/scripts/verify-emulator-ui.mjs` 同源，JVM 直跑 |
 | Kotlin 场景与面板 | ⚠️ 已实现并能编译打包，**从未运行过** | `app-debug.apk` 49.0 MB，sha256 见 measurements |
 | Kotlin 数值真源 | ✅ 真正读取 `spatial-app/app/src/main/assets/design/starcore.shared.json`（GameConfigJson），不再手抄 | `GameConfigJsonTest` 11 用例 |
 | Kotlin 平面锚定 | ⚠️ SDK 接线完成（含微调缩放复合、线框尺寸补偿），真机未验 | `PlaneAnchoring.kt` + `AnchorPlacementTest` |
@@ -101,10 +106,20 @@ python3 .agents/skills/threejs-to-spatial/scripts/score_admission.py \
 | Quest 真机遥测 | ✅ 已拿到：`vr:true / ar:true / gpu:Adreno 740 / dev:"xr-mobile"`、MR 稳 **72/72 fps**、`assets {ok:8,total:8}` | 本机 http 访问日志的 `?probe=1` 回报 |
 | XR 端 select / 拖拽实测 | ❓ **仍无数据**：事件回报累计 0 条 → 「按住扳机拖动」「点星核」只有桌面钩子证据 | `__xrev` 日志计数 |
 | 部署一致性 | ✅ `scripts/sync-pages.mjs`：31 条预缓存清单逐条命中磁盘，线上 `--live` 全 200 且 MIME 正确 | `node scripts/sync-pages.mjs --check --live` |
-| 死代码清理 | ✅ 扫 71 函数 + 138 顶层声明，摘掉唯一真死的 `wrapPi`（三轴改写残留）；双页浏览器回归 10/10 | 本仓 `sw.js` v7、`webxr/index.html` |
+| 死代码清理 | ✅ 扫 71 函数 + 138 顶层声明，摘掉唯一真死的 `wrapPi`（三轴改写残留）；双页浏览器回归 10/10 | 本仓 `sw.js` v8、`webxr/index.html` |
 | 糖果 MR | ✅ **已整体移出本仓**（103 个跟踪文件移除，`git ls-files` 里 candy = 0），唯一权威源 = `cpufreestyle/candy-match3-mr` | 见下「仓库边界」 |
 | TapTap 更新上线 | ⏸ 包体已传（ID 740236，`V-20261207` 待提审），**最后「提交审核」需本人点** | `arcade/dist/taptap/` |
-| Tripo 余额 | **22,795 积分**（熔断线 9,000 从未触碰；HD 重贴共耗 440） | `tripo.lock.json` 台账 |
+| Tripo 余额 | **21,120 积分**（`GET /v3/account/balance` 实测，2026-12-15 09:30；熔断线 9,000 从未触碰） | ⚠️ 与上一条交接写的 22,795 **差 1,675**，见下方「余额对账」 |
+
+### 余额对账（下一个人别再试图逐条推导）
+
+`tripo.lock.json` 记星核累计 `spent=1575`，但权威接口给出 21,120 而非 22,795。差额 **1,675 无法精确归因**，原因有两个硬限制：
+
+1. `GET /v3/account/usage` **只返回最近 50 条**，实测全部落在 2026-12-09 的 1 小时内（合计 1,235 积分），更早的消耗取不到
+2. 这 50 条按类型分是 `image_to_model 600 / highpoly_to_lowpoly 560 / text_to_image 75` —— **与本仓星核台账的时间点无法对齐**
+
+最可能是**糖果 MR 那条并行会话在同一账号上的消耗**（candy 侧有独立的 `pipeline/candy` 台账）。
+需要精确对账时**不要靠 `usage` 接口倒推**，改看 Tripo 控制台的账单页，或在每次批量任务后立即落盘 `spent` 快照。
 ## 仓库边界（合成星核 vs 糖果，2026-12-14 已完成拆分）
 
 本仓不再保存 candy 的任何代码、资产或验收脚本。迁移前的逐文件审计（94 个跟踪文件）：
@@ -114,7 +129,7 @@ python3 .agents/skills/threejs-to-spatial/scripts/score_admission.py \
 | 与糖果仓逐字节相同 | 75 | 直接删，无信息损失 |
 | 内容不同，但**糖果仓更新** | 6 | 本仓 12-11~12-14 09:48 / 糖果仓 12-14 14:50，删的是旧版 |
 | 本仓独有 `final.glb` | 11 | 已证与糖果仓 `assets/export/candy-*.glb` **逐字节相同**，非唯一副本 |
-| 本仓独有且零引用 | 2 | `webxr/candy-desktop.png`、`docs/candy-fx-burst.png`，孤儿截图，仍可从本仓 git 历史取回 |
+| 本仓独有且零引用 | 2 | `webxr/candy-desktop.png`、`docs/candy-fx-burst.png`，孤儿截图。**已验证**可从此仓 git 历史取回，例如 `git show 7182ade:docs/candy-fx-burst.png > out.png`（239,100 字节）|
 
 > 上一条交接写「需先转移 89 MB 才能删」——**该前提经实测不成立**：那 89 MB 里 71.7 MB 是
 > 被 gitignore 的落选候选 GLB（不属仓库内容），13 MB 的 `final.glb` 在糖果仓有等价物。
@@ -166,14 +181,21 @@ admission-report.json      ← score_admission ✓ 97.89
    顺带实测：Space Pro 模拟器是 **Android API 36**，所以 `minSdk 35` 在 Space Pro 上不存在版本门槛
    （**模拟器申报值**，实体机固件可能不同，装机仍需真机确认）。
 4. **three 走 CDN 会白屏**：`cdn.jsdelivr.net` 本机直连与走代理均 000；已 vendoring，验证 CDN 请求 0 次。
-5. **本机 overseas 路由不稳定**：github 一度经代理 503（已恢复）。
+5. **本机 overseas 路由不稳定**：github 一度经代理 503（已恢复），`v2fun.ai` 直连与代理均 000（故画面优化改用已在手的 Tripo 积分）。
+6. **Tripo key 的正确取法**（2026-12-15 我自己踩的坑，别再踩）：key 存在
+   `~/.tripo/config.json` 的 **`profiles.default.api_key`**（0600）。若用 `list(d.values())[0]` 这类"猜字段顺序"的写法取，
+   会拿到的其实是 `active_profile` 的字符串值 → 请求返回 **HTTP 401**，而 `data` 为空。
+   此时**绝不能**把 `undefined` 参与比较后当结论输出（我一度打印出"熔断线已越线"，纯属垃圾结论）；
+   正确做法是显式判空并在失败时说"查不到"。硬编码会话里见过的旧 key 字面量同样会得到 401。
 
 → **空间画面**这一层只剩两条路：**PICO 真机**，或 **Windows + NVIDIA**；
    但 UI/逻辑/容器/交互已可在本机模拟器上验（见上 1）。
 
 ## 交接给下一步的待办
 
-1. **PICO 真机验收**（截止 12-19 前）：按 `spatial-app/DEVICE_TEST.md` 的 A1–A8 跑，回传 logcat + 录屏
+1. **PICO 真机验收**（截止 **12-19 09:00**，2026-12-15 实测剩 **≈4 天**）：按 `spatial-app/DEVICE_TEST.md` 的 A1–A8 跑，回传 logcat + 录屏
+   ⚠️ 真机是**当前唯一的硬阻塞**：Kotlin 端能编译、能出包、39 测试全过、静态检查零发现，但**从未渲染出一帧**
+   （本机模拟器 `swan_arm64` 能起、UI 语义树与交互动作可验 8/10，卡的是 MoltenVK 空间合成层）
 2. **Kotlin 平面锚定真机验证**：SDK 接线已完成（`PlaneAnchoring.kt`），等真机确认锚定、线框尺寸、微调缩放复合三项
 3. **Kotlin 多窗口**：评分硬要求，当前只有 `DefaultStage`
 4. **设备侧 optimization-report.json**：需要 `pico-cli perf` 原始件才能写，
@@ -184,29 +206,32 @@ admission-report.json      ← score_admission ✓ 97.89
    进场前统一 `renderer.initTexture` 预热 45 张（含未入场的模板材质）后：对局中纹理上传 0 次，
    最差帧 63.9ms → **15.9ms**，p95 14.9ms，峰值 96 draw call / ~74k 面（**仅主 pass**；含阴影 pass 的真实口径见下）。
    仍需在真机复测：桌面 Chrome 的上传代价与 Adreno 740 不可比
- 7. **数字口径更正（重要）**：three r170 里 `shadowMap.render()`（30081 行）先执行、
+ 6. **数字口径更正（重要）**：three r170 里 `shadowMap.render()`（30081 行）先执行、
     `info.reset()`（30087 行）后执行，所以 `renderer.info.render.calls` **不含阴影 pass**。
     此前交接里 73~96 的 draw call 都只是主 pass。用 `info.autoReset=false` 逐帧手测后的真实值：
     档 0 = 93 call / 97,955 面，档 2（关阴影）= 64.9 call / 32,653 面
     —— 阴影 pass 每帧多 28 次调用、约 6.5 万面（几何负载放大约 3 倍）。
     桌面三档 wall-clock 无差异（13.9ms），因此**不宣称已测得设备收益**，
     只确认负载指标可降；`spatial-app/measurements/xr-performance-levels.json`
- 8. 若确认要走三端一致，需回头把 2D 上线版也加上「移动位置/调整」类交互，或明确记录 MR 独有
- 9. ~~**糖果副本处置**~~ —— **已完成（2026-12-14）**：103 个跟踪文件移除、`sw.js` 摘 22 条清单、
+ 7. 若确认要走三端一致，需回头把 2D 上线版也加上「移动位置/调整」类交互，或明确记录 MR 独有
+ 8. ~~**糖果副本处置**~~ —— **已完成（2026-12-14）**：103 个跟踪文件移除、`sw.js` 摘 22 条清单、
     `CACHE v8`、文档与保留脚本去悬空引用。给以后拆分的通用教训：**先逐文件审计再动手**。
     我上一轮写「必须先转 89 MB 才能删」，md5 审计后发现 11 个 `final.glb` 与糖果仓
     `assets/export/` 逐字节相同、71.7 MB 是被 gitignore 的落选候选，真正唯一的只有 2 张零引用截图
     —— 按原计划先转移就是白做功。顺序仍要保持：改 sw.js 清单 → bump CACHE → 同步发布目录 → 发布
-10. **`webxr/index.html` 单体 2314 行未拆**（糖果那边已拆成 4 个模块）。刻意留到**真机确认旋转方向之后**：
+ 9. **`webxr/index.html` 单体 2313 行未拆**（糖果那边已拆成 4 个模块）。刻意留到**真机确认旋转方向之后**：
     现在拆等于在没有回归网的情况下改正在参赛的线上代码。6 个 `verify-*.mjs` 各自复制了一遍
     `chromium.launch` + 计数骨架，拆分时应一并抽成 `scripts/lib/`
 
 ## 需要人类本人做的事
 
 - **TapTap 后台点「提交审核」**（按你自己定的规矩，最后一步不由我代点）
+- **确认 12-26 北京线下决赛路演能否到场**（2026-12-15 距其 ≈11 天）。这条会**反过来影响是否值得为 PICO 冲刺**：
+  路演占评分 10 分，缺席可能影响评奖；若确认去不了，建议把精力收回到 Tripo（1-01 才开放提交，时间更宽裕）
 - **戴上 Quest 跑一次 `?probe=1`**：本仓页面已就绪，但 `select` / `drag_begin` 事件回报累计仍为 **0 条**，
   「按住扳机拖动搬棋盘」「拧手腕转角度」「点星核合成」三条至今没有真机证据，只有桌面钩子断言
-- **决定糖果副本怎么处置**（待办 9）
+- **借/约一台 PICO 真机**（待办 1 的前提；你朋友有 PICO，但 Space Pro 模拟器实测已是 API 36，
+  实体机能否装 `minSdk 35` 的包仍需确认）
 - Discord 账号手机验证（非参赛必需，已暂缓）
 - ⚠️ 安全（与本仓无关但属实）：`repo/match3-game` 的 git remote URL 里明文存着 GitHub PAT，建议撤销轮换
 
