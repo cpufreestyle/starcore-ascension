@@ -7,6 +7,27 @@
     <string name="panel_hint_initial">点相邻的同级星核合成，合出 lv%1$d 触发爆发</string>
     <string name="panel_hint_new_round">新的一局，点相邻同级星核开始合成</string>
     <string name="panel_restart">重新开始</string>
+    <string name="panel_guide">合成图鉴</string>
+    <string name="panel_stats">最高等级 lv%1$d · 合成 %2$d 次</string>
+    <string name="game_over_hint">当前棋盘已无相邻同级可合对</string>
+
+    <!-- 图鉴窗口 -->
+    <string name="guide_title">星核图鉴</string>
+    <string name="guide_rule_1">点一颗星核选中，再点上下左右相邻的同级星核合成。</string>
+    <string name="guide_rule_2">空格不足 %1$d 个时停止常规压核；系统会在无解前尝试复制可合成星核。</string>
+    <string name="guide_rule_3">合成出 lv%1$d 触发爆发，清除 lv%2$d 及以下星核，每颗 +%3$d 分。</string>
+    <string name="guide_rule_4">当前为 %1$d×%1$d 棋盘；点空格只取消选中，不会直接生成新星核。</string>
+    <string name="guide_tier_title">lv%1$d · 半径 %2$.2f</string>
+    <string name="guide_preview_desc">lv%1$d 的定稿结构参考图，不是实机截图</string>
+    <string name="guide_close">关闭图鉴</string>
+
+    <!-- 结算窗口 -->
+    <string name="result_title">本局结束</string>
+    <string name="result_score">本局得分 %1$d</string>
+    <string name="result_best">历史最高 %1$d</string>
+    <string name="result_stats">最高等级 lv%1$d · 合成 %2$d 次</string>
+    <string name="result_restart">再来一局</string>
+    <string name="result_close">查看棋盘</string>
 
     <!-- 规则引擎运行时提示 -->
     <string name="msg_selected">已选中 lv%1$d，再点相邻同级合成</string>
@@ -17,4 +38,10 @@
     <string name="msg_reject_diff">等级不同，无法合成</string>
     <string name="msg_reject_far">要相邻才能合成</string>
     <string name="msg_load_failed">lv%1$d 模型加载失败：%2$s</string>
+
+    <!-- 星核实体无障碍 -->
+    <string name="a11y_core_label">星核等级 %1$d</string>
+    <string name="a11y_selected_value">等级 %1$d，已选中</string>
+    <string name="a11y_unselected_value">等级 %1$d，未选中</string>
+    <string name="a11y_core_action">选中或合成这颗星核</string>
 </resources>

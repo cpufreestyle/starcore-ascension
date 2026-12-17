@@ -1,106 +1,107 @@
 package com.cpufreestyle.starcore.spatial.content
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.cpufreestyle.starcore.spatial.R
 import com.cpufreestyle.starcore.spatial.game.GameConfig
-import com.cpufreestyle.starcore.spatial.game.GameConfigJson
-import com.cpufreestyle.starcore.spatial.game.StarCoreGame
+import com.cpufreestyle.starcore.spatial.game.StarCoreSession
+import com.pico.spatial.ui.design.Button
+import com.pico.spatial.ui.design.ButtonDefaults
 import com.pico.spatial.ui.design.PicoTheme
 import com.pico.spatial.ui.design.Text
+import com.pico.spatial.ui.platform.containers.LocalSpatialNavigator
 
 /**
- * 首页：2D 控制面板（分数 / 提示 / 重开）叠加 3D 棋盘场景。
- *
- * 舞台入口沿用模板的 DefaultStage（见 Main.kt），不在这里自行 openStage。
- * 面板用标准 Compose 控件，符合「2D 控件走 Android 无障碍路径」的要求。
+ * 舞台首页：2D 控制面板（分数 / 统计 / 重开 / 图鉴入口）叠加 3D 棋盘。
+ * 图鉴与结算使用独立 WindowContainer，读取同一个 [session]。
  */
 @Composable
-fun HomeStage() {
-    val context = LocalContext.current
-    val prefs = remember(context) {
-        context.getSharedPreferences("starcore", android.content.Context.MODE_PRIVATE)
+fun HomeStage(
+    session: StarCoreSession,
+    config: GameConfig,
+    sharedOk: Boolean,
+) {
+    val navigator = LocalSpatialNavigator.current
+    val state by session.state.collectAsState()
+    val initialHint = stringResource(R.string.panel_hint_initial, config.maxLevel)
+    val newRoundHint = stringResource(R.string.panel_hint_new_round)
+    val gameOverHint = stringResource(R.string.game_over_hint)
+    var message by remember(session) { mutableStateOf(initialHint) }
+
+    fun restart() {
+        session.reset()
+        message = newRoundHint
+        navigator.closeWindowContainer(RESULT_WINDOW_ID, RESULT_WINDOW_TAG)
     }
 
-    var configKey by remember { mutableIntStateOf(0) }
-    // 数值从随包的 design/starcore.shared.json 读，与 WebXR / 2D 同一真源；
-    // 读不到时退回内置默认并明确提示，避免悄悄跑着一套不一致的数值
-    val sharedOk = remember { mutableStateOf(true) }
-    val cfg = remember {
-        runCatching {
-            context.assets.open("design/starcore.shared.json")
-                .bufferedReader().use { GameConfigJson.parse(it.readText()) }
-        }.getOrElse {
-            sharedOk.value = false
-            GameConfig()
+    LaunchedEffect(state.gameOver) {
+        if (state.gameOver) {
+            message = gameOverHint
+            navigator.openWindowContainer(RESULT_WINDOW_ID, RESULT_WINDOW_TAG)
         }
     }
-    val game = remember(configKey) { StarCoreGame(cfg).also { it.reset() } }
-    // 提示文案在组合期取出，clickable/remember 里不能再调用 @Composable 函数
 
-    var score by remember { mutableIntStateOf(0) }
-    var best by remember { mutableIntStateOf(prefs.getInt("best", 0)) }
-    val initialHint = stringResource(R.string.panel_hint_initial, game.config.maxLevel)
-    val newRoundHint = stringResource(R.string.panel_hint_new_round)
-    var message by remember { mutableStateOf(initialHint) }
-
-    androidx.compose.foundation.layout.Box(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .padding(20.dp),
     ) {
-        // 3D 棋盘铺满，面板浮在上方
-        StarCoreScene(
-            game = game,
-            onMessage = { text ->
-                message = text
-                if (game.score > best) {
-                    best = game.score
-                    prefs.edit().putInt("best", best).apply()
-                }
-            },
-            onScoreChanged = { score = it },
-        )
+        // roundId 变化时销毁旧棋盘实体并重建，避免上一局的选中/池化状态残留。
+        androidx.compose.runtime.key(state.roundId) {
+            StarCoreScene(
+                game = session.game,
+                onMessage = { text -> if (text.isNotBlank()) message = text },
+                onBoardChanged = { session.syncFromGame() },
+            )
+        }
 
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(
+            modifier = Modifier.width(480.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
             Text(
                 stringResource(R.string.app_name),
                 style = PicoTheme.typography.titleMedium,
             )
             Text(
-                stringResource(R.string.panel_score, score, best),
+                stringResource(R.string.panel_score, state.score, state.best),
                 style = PicoTheme.typography.titleMedium,
+            )
+            Text(
+                stringResource(R.string.panel_stats, state.maxLevel, state.merges),
+                style = PicoTheme.typography.bodyMedium,
             )
             Text(message, style = PicoTheme.typography.bodyMedium)
             Text(
-                if (sharedOk.value) "数值源：shared.json ✓" else "数值源：内置默认（未能读取 shared.json）",
+                if (sharedOk) "数值源：shared.json ✓" else "数值源：内置默认（未能读取 shared.json）",
                 style = PicoTheme.typography.bodySmall,
             )
-            Text(
-                stringResource(R.string.panel_restart),
-                style = PicoTheme.typography.bodyMedium,
-                modifier = Modifier.clickable {
-                    configKey++
-                    score = 0
-                    message = newRoundHint
-                },
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Button(onClick = ::restart, size = ButtonDefaults.Regular) {
+                    Text(stringResource(R.string.panel_restart))
+                }
+                Button(
+                    onClick = { navigator.openWindowContainer(GUIDE_WINDOW_ID, GUIDE_WINDOW_TAG) },
+                    size = ButtonDefaults.Regular,
+                ) {
+                    Text(stringResource(R.string.panel_guide))
+                }
+            }
         }
     }
 }

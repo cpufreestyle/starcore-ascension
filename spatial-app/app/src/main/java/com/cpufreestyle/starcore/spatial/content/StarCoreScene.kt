@@ -91,6 +91,10 @@ class StarCoreBoard(
         private set
 
     private var started = false
+    private var selectionDirty = true
+    private val a11yLabels = Array(cfg.maxLevel + 1) { strings.coreLabel.formatArg(it) }
+    private val a11ySelected = Array(cfg.maxLevel + 1) { strings.selectedValue.formatArg(it) }
+    private val a11yUnselected = Array(cfg.maxLevel + 1) { strings.unselectedValue.formatArg(it) }
 
     private val tileMesh by lazy {
         // createBox 收 full extents + 圆角半径（样例：MeshResource.createBox(Vector3(0.08f), 0.02f)）
@@ -147,8 +151,8 @@ class StarCoreBoard(
                 // 可访问性：label 命名对象，value 描述当前状态（检查器 A11Y-01）
                 model.components.set(
                     AccessibilityComponent(
-                        label = "星核等级 $level",
-                        value = "未选中",
+                        label = a11yLabels[level],
+                        value = a11yUnselected[level],
                     ).apply { isAccessibilityElement = true }
                 )
                 model.enabled = false
@@ -167,19 +171,20 @@ class StarCoreBoard(
 
     private enum class LoadReason { Preload, OnDemand }
 
-    /** 每帧把 board 数据对齐到实体：只在等级变化时增删，不重建。 */
+    /** 每帧由 SpatialView 回调，但只在盘面或选中态变化时写 Transform / Accessibility。 */
     fun sync() {
         val board = game.board()
+        var boardChanged = false
         for (i in board.indices) {
             val want = board[i]
             if (want == 0) {
-                if (slotEntities[i] != null) release(i)
+                if (slotEntities[i] != null) {
+                    release(i)
+                    boardChanged = true
+                }
                 continue
             }
-            if (slotLevels[i] == want && slotEntities[i] != null) {
-                syncSelection()
-                continue
-            }
+            if (slotLevels[i] == want && slotEntities[i] != null) continue
             if (slotEntities[i] != null) release(i)
             val e = borrow(want, i)
             if (e == null) {
@@ -190,9 +195,13 @@ class StarCoreBoard(
                 slotLevels[i] = want
                 applyGridTransform(e, i)
                 e.enabled = true
+                boardChanged = true
             }
         }
-        syncSelection()
+        if (boardChanged || selectionDirty) {
+            syncSelection()
+            selectionDirty = false
+        }
     }
 
     private fun borrow(level: Int, index: Int): Entity? {
@@ -227,8 +236,9 @@ class StarCoreBoard(
                 setPosition(Vector3(position.x, lift, position.z))
             }
             // 状态变化后要更新 value（可访问性要求 5）
+            val level = slotLevels[i]
             e.components[AccessibilityComponent::class.java]?.value =
-                if (i == selected) "等级 ${slotLevels[i]}，已选中" else "等级 ${slotLevels[i]}，未选中"
+                if (i == selected) a11ySelected[level] else a11yUnselected[level]
         }
     }
 
@@ -278,7 +288,10 @@ class StarCoreBoard(
             }
             is StarCoreGame.TapResult.Reject -> result.reason
             is StarCoreGame.TapResult.Ignored -> null
-        }.also { sync() }
+        }.also {
+            selectionDirty = true
+            sync()
+        }
     }
 
     /** 放置后的微调：只改本地偏移，锚点位姿保持不变。 */
@@ -290,6 +303,7 @@ class StarCoreBoard(
 
     fun clearSelection() {
         selected = -1
+        selectionDirty = true
         sync()
     }
 
@@ -319,6 +333,10 @@ class BoardStrings(
     val burst: String,
     val placed: String,
     val loadFailed: String,
+    val coreLabel: String,
+    val selectedValue: String,
+    val unselectedValue: String,
+    val coreAction: String,
 )
 
 /** 用 string 资源里的位置占位符（%1$d 等）格式化运行时文案。 */
@@ -328,7 +346,7 @@ private fun String.formatArg(vararg args: Any?): String = String.format(this, *a
 fun StarCoreScene(
     game: StarCoreGame,
     onMessage: (String) -> Unit = {},
-    onScoreChanged: (Int) -> Unit = {},
+    onBoardChanged: () -> Unit = {},
 ) {
     val context = LocalContext.current
     // 模型异步加载完成后自增，触发 content 回调重跑以注册可访问性动作
@@ -340,6 +358,10 @@ fun StarCoreScene(
         burst = stringResource(R.string.msg_burst),
         placed = stringResource(R.string.msg_placed),
         loadFailed = stringResource(R.string.msg_load_failed),
+        coreLabel = stringResource(R.string.a11y_core_label),
+        selectedValue = stringResource(R.string.a11y_selected_value),
+        unselectedValue = stringResource(R.string.a11y_unselected_value),
+        coreAction = stringResource(R.string.a11y_core_action),
     )
     val board = remember(game) {
         StarCoreBoard(game, onMessage, onLoaded = { loadedTick++ }, scope = loadScope, strings = strings)
@@ -363,7 +385,7 @@ fun StarCoreScene(
                         entity = entity,
                         semanticId = "scene.core.$index",
                     ) {
-                        onClick(label = "选中或合成这颗星核") {
+                        onClick(label = strings.coreAction) {
                             onMessage(board.tap(entity) ?: "")
                             true
                         }
@@ -380,7 +402,7 @@ fun StarCoreScene(
                         val scoreBefore = game.score
                         val message = board.tap(event.targetEntity)
                         if (message != null) onMessage(message)
-                        if (game.score != scoreBefore) onScoreChanged(game.score)
+                        if (game.score != scoreBefore) onBoardChanged()
                     }
                 },
         )
