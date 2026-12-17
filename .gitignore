@@ -8,6 +8,7 @@ build/
 local.properties
 .idea/
 *.iml
+.trae/
 
 # Unity
 [Ll]ibrary/

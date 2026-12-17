@@ -8,18 +8,24 @@
 | Gradle | 8.13（wrapper 自带，无需系统 gradle） | `./gradlew` |
 | PICO SDK | 6.3.4，`PICO_HOME=$HOME/Library/PICO/sdk` | `pico-cli project compat` 全绿 |
 | 代理 | `http://127.0.0.1:1082` | 首次拉依赖需要 |
+| 依赖仓库 | 阿里云镜像前置（`~/.gradle/init.d/aliyun-mirror.init.gradle`，机器本地） | 本机 JVM 直连 mavenCentral 会被 TLS 重置（curl 通、Gradle 握手被断）；镜像不进仓库 |
 
-## 跑规则引擎单元测试
+## 跑单元测试
 
 ```bash
 export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 export PICO_HOME="$HOME/Library/PICO/sdk"
-./gradlew :app:testDebugUnitTest --tests "*StarCoreGameTest" --console=plain
+./gradlew :app:testDebugUnitTest --console=plain
 ```
 
-当前结果：**9 个用例全部通过**（`BUILD SUCCESSFUL`）。
-测试覆盖：开局无死局、相邻同级合成、不相邻拒绝、异级拒绝、空格放置、
-合成净 -1 + 补位 +1 的占位守恒、反挫败门禁、爆发清场、等级半径/配色表单调递增。
+当前结果：**45 个用例全部通过**（`BUILD SUCCESSFUL`，2026-12-17 实测）。
+- StarCoreGameTest 12：开局无死局、相邻同级合成、不相邻拒绝、异级拒绝、空格放置、
+  合成净 -1 + 补位 +1 的占位守恒、反挫败门禁、爆发清场、等级半径/配色表单调递增、
+  终局锁定输入、爆发只豁免合成目标格
+- StarCoreSessionTest 2：syncFromGame 发布分数/最高等级/合成次数/终局并保存新最高分；
+  重开清空本局统计并保留最高分
+- GameConfigJsonTest 12：含 tier 结构描述（silhouette）按 lv 映射供图鉴使用
+- AnchorPlacementTest 11 / AnchorRotationTest 7 / ExampleUnitTest 1
 
 ## 写 Spatial SDK 代码前的两道校验
 
@@ -45,6 +51,15 @@ python3 .agents/skills/spatial-quality-review/scripts/check_spatial_code.py \
 - `openWindowContainer(...)` 必须带 `tag`（规则 CON-08）。
 - `registerSystem<T>()` 必须有配对的 `unregisterSystem<T>()`（规则 ECS-06）。
 - GLB 等资源要在 Gradle 里配 `noCompress`（规则 RES-09），否则加载失败。
+- `mainApp(scope: SpatialAppScope)` 是**普通函数**（非 @Composable）：`DefaultStage` / `WindowContainer`
+  是注册函数、收取 @Composable 的 content lambda；`scope.context` 可直接取 Context
+  （加载 assets / SharedPreferences 用）。
+- `WindowContainer(id, form = Form.Planar/Volumetric/Automatic, defaultSize = WindowContainerSize(width, height[, depth]))`
+  与 `DefaultStage` 并列注册在 `with(scope) {}` 里；`SpatialNavigator` 实测签名
+  `openWindowContainer(id, tag, bundle)` / `closeWindowContainer(id, tag)`（6.3.4 javap 确认；
+  tag/bundle 有默认值但按 CON-08 必须显式传）。
+- 2D 面板窗口用 `Form.Planar`；`WindowContainerSize` 的尺寸参数收 Compose `Dp`
+  （value class，字节码里是 float）。
 
 ## 模拟器实测状态（2026-12-11 晚，推翻本文此前结论）
 
@@ -215,8 +230,9 @@ Metal ↔ Vulkan 外部内存句柄失败——这是 MoltenVK 在 Apple Silicon
 
 | 层 | 验证手段 | 状态 |
 |---|---|---|
-| 规则引擎 | `:app:testDebugUnitTest` | 10 通过 0 失败 |
-| SDK 用法事实 | `check_spatial_code.py` | 零发现 |
-| 可编译/可打包 | `:app:compileDebugKotlin` / `:app:assembleDebug` | 通过，APK 49.0MB |
+| 规则引擎 + 会话 + 配置解析 | `:app:testDebugUnitTest` | 45 通过 0 失败（2026-12-17） |
+| SDK 用法事实 | `check_spatial_code.py` | 1 条既有 minor 候选（StarCoreScene 单文件混 Compose/ECS，文件头注释已说明原因），其余零发现 |
+| 可编译/可打包 | `:app:compileDebugKotlin` / `:app:assembleDebug` | 通过，APK 50.1MB（含 8 张图鉴 WebP） |
+| 多窗口容器注册 | `pico-cli project compat` | 6.3 系列全绿（compile / runtime compatible） |
 | 运行时画面 | 模拟器 / 真机 | **受阻**：模拟器 Vulkan 崩溃且无更新包；非 PICO 设备硬缺系统类，见上 |
 

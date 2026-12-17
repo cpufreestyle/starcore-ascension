@@ -194,10 +194,15 @@ admission-report.json      ← score_admission ✓ 97.89
 ## 交接给下一步的待办
 
 1. **PICO 真机验收**（截止 **12-19 09:00**，2026-12-15 实测剩 **≈4 天**）：按 `spatial-app/DEVICE_TEST.md` 的 A1–A8 跑，回传 logcat + 录屏
-   ⚠️ 真机是**当前唯一的硬阻塞**：Kotlin 端能编译、能出包、39 测试全过、静态检查零发现，但**从未渲染出一帧**
+   ⚠️ 真机是**当前唯一的硬阻塞**：Kotlin 端能编译、能出包（APK 50.1MB）、45 个 JVM 测试全过、
+   `pico-cli project compat` 全绿，静态检查仅剩 1 条既有 minor 候选（StarCoreScene 单文件混 Compose/ECS，
+   文件头注释已说明原因），但**从未渲染出一帧**
    （本机模拟器 `swan_arm64` 能起、UI 语义树与交互动作可验 8/10，卡的是 MoltenVK 空间合成层）
 2. **Kotlin 平面锚定真机验证**：SDK 接线已完成（`PlaneAnchoring.kt`），等真机确认锚定、线框尺寸、微调缩放复合三项
-3. **Kotlin 多窗口**：评分硬要求，当前只有 `DefaultStage`
+3. **Kotlin 多窗口**：评分硬要求。**源码已接通（2026-12-17）**：`Main.kt` 在 `DefaultStage` 旁注册
+   图鉴 / 结算两个 Planar `WindowContainer`，`StarCoreSession` 跨窗口共享同一局游戏与最高分
+   （持久化走 SharedPreferences），终局自动弹结算窗口；**待真机验证**：窗口打开/关闭、
+   跨窗口状态一致、结算重开后棋盘重建（roundId keyed 重建实体）
 4. **设备侧 optimization-report.json**：需要 `pico-cli perf` 原始件才能写，
    刻意未用浏览器数据冒充（该报告禁止混用不同设备的测量）
 5. ~~**残余性能风险**：最差帧 63.9ms~~ —— **已定位并修复**：three 是首次渲染某纹理时才上传 GPU，
