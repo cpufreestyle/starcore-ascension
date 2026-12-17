@@ -60,6 +60,7 @@ object GameConfigSource {
         val radius = FloatArray(maxLevel + 1)
         val colors = IntArray(maxLevel + 1)
         val emissive = FloatArray(maxLevel + 1) { 1f }
+        val silhouette = Array(maxLevel + 1) { "" }
         for (t in tiers) {
             // 按 lv 落位而不是按下标：JSON 顺序被打乱时按下标会整体错位
             val lv = (t["lv"] as? Number)?.toInt() ?: error("tier 缺 lv")
@@ -67,6 +68,8 @@ object GameConfigSource {
             radius[lv] = (t["radius"] as? Number)?.toFloat() ?: error("tier lv$lv 缺 radius")
             colors[lv] = parseHex(t["color"] as? String ?: error("tier lv$lv 缺 color"))
             emissive[lv] = (t["emissiveIntensity"] as? Number)?.toFloat() ?: 1f
+            // 旧版 fixture 可能没有该字段；正式 shared.json 全量提供，缺省只让图鉴少一行描述。
+            silhouette[lv] = t["silhouette"] as? String ?: ""
         }
 
         val initialCores = (board["initialCores"] as? Number)?.toInt() ?: error("board.initialCores 缺失")
@@ -90,6 +93,7 @@ object GameConfigSource {
             tierRadius = radius,
             tierColorHex = colors,
             tierEmissive = emissive,
+            tierSilhouette = silhouette,
         )
     }
 }

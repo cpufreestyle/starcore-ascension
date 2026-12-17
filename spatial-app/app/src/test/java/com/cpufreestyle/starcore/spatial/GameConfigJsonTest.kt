@@ -88,6 +88,18 @@ class GameConfigJsonTest {
     }
 
     @Test
+    fun `tier 结构描述按 lv 映射供图鉴使用`() {
+        val source = fixture()
+        val tiers = (source["tiers"] as List<Map<String, Any?>>).mapIndexed { i, tier ->
+            tier.toMutableMap().apply { this["silhouette"] = "结构 $i" }
+        }
+        val withSilhouettes = source.toMutableMap().apply { this["tiers"] = tiers }
+        val c = GameConfigSource.fromMap(withSilhouettes)
+        assertEquals("结构 0", c.tierSilhouette[1])
+        assertEquals("结构 7", c.tierSilhouette[8])
+    }
+
+    @Test
     fun `乱序 lv 不影响落位`() {
         // 按数组下标写会让等级整体错位，这条锁死它
         val shuffled = mapOf(

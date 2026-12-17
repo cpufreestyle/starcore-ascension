@@ -25,6 +25,7 @@ data class GameConfig(
         0, 0x5B8DEF, 0x4FD1C5, 0x68D391, 0xF6E05E, 0xF6AD55, 0xFC8181, 0xB794F4, 0xF687B3
     ),
     val tierEmissive: FloatArray = FloatArray(9) { 1f },
+    val tierSilhouette: Array<String> = Array(9) { "" },
 ) {
     init {
         require(grid > 1) { "grid 必须大于 1" }
@@ -55,6 +56,8 @@ class StarCoreGame(
     var merges = 0; private set
     var maxLevel = 1; private set
     var lastBurstCleared = 0; private set
+    /** 无任何可合成对且兜底也无法造对时为 true；点选输入锁定，直到 reset。 */
+    var isGameOver = false; private set
 
     fun board(): IntArray = cells.copyOf()
     fun levelAt(index: Int): Int = cells[index]
@@ -76,7 +79,7 @@ class StarCoreGame(
 
     /** 开局按「对」发牌：每对占两个相邻格且等级相同，杜绝开局死局。 */
     fun reset() {
-        cells.fill(0); score = 0; merges = 0; maxLevel = 1; lastBurstCleared = 0
+        cells.fill(0); score = 0; merges = 0; maxLevel = 1; lastBurstCleared = 0; isGameOver = false
         var placed = 0
         var guard = 0
         while (placed < config.initialPairs && guard < 200) {
@@ -113,7 +116,7 @@ class StarCoreGame(
      * @return 本次操作结果，供场景层决定动画与音效
      */
     fun tap(index: Int, selected: Int?): TapResult {
-        if (index !in cells.indices) return TapResult.Ignored
+        if (isGameOver || index !in cells.indices) return TapResult.Ignored
         if (cells[index] == 0) {
             // 与已上线 2D 版对齐（arcade/games/starcore/js/game.js:750）：
             // 点空位只取消选中，不生成新核。防死局由 spawn 之外无条件执行的
@@ -136,7 +139,8 @@ class StarCoreGame(
         if (lv > maxLevel) maxLevel = lv
 
         if (lv == config.maxLevel) {
-            val cleared = burst()
+            val cleared = burst(index)
+            finishIfStuck()
             return TapResult.Merged(index, lv, burstCleared = cleared)
         }
         val extra = if (merges % config.spawnCadence == 0) config.spawnBase + config.spawnExtra else config.spawnBase
@@ -144,11 +148,12 @@ class StarCoreGame(
         return TapResult.Merged(index, lv)
     }
 
-    private fun burst(): Int {
+    private fun burst(mergeIndex: Int): Int {
         var gain = 0
         var cleared = 0
         for (i in cells.indices) {
-            if (i == cells.lastIndex) continue
+            // 只保留本次合成出的最高级核；此前固定跳过最后一格是索引残留错误。
+            if (i == mergeIndex) continue
             val lv = cells[i]
             if (lv != 0 && lv <= config.burstClearsUpTo) {
                 gain += lv * config.scorePerCleared
@@ -179,6 +184,12 @@ class StarCoreGame(
             spawnInner(n)
         }
         ensurePlayable()
+        finishIfStuck()
+    }
+
+    /** 有空格本身不算有解：必须存在可合成对，且兜底已经尝试过。 */
+    private fun finishIfStuck() {
+        if (!hasPlayablePair()) isGameOver = true
     }
 
     private fun spawnInner(n: Int) {

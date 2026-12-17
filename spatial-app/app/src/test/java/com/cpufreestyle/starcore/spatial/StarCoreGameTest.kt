@@ -120,6 +120,26 @@ class StarCoreGameTest {
     }
 
     @Test
+    fun `无对可合且兜底失败后锁定棋盘输入`() {
+        val game = StarCoreGame(GameConfig(), scripted(0.0f))
+        game.reset()
+        // 棋盘被 1/2 级交替铺满：任意上下左右都不同级，也没有空格可供兜底复制。
+        for (i in game.board().indices) {
+            val level = if ((game.rowOf(i) + game.colOf(i)) % 2 == 0) 1 else 2
+            game.debugPlace(i, level)
+        }
+        game.spawnProbe()
+        assertFalse("构造前提：满盘交错棋不应存在可合对", game.hasPlayablePair())
+
+        val result = game.tap(0, null)
+        assertTrue("结束后必须忽略点选，实际为 $result", result is StarCoreGame.TapResult.Ignored)
+
+        game.reset()
+        val firstOccupied = game.board().indexOfFirst { it != 0 }
+        assertTrue("重开后应恢复输入", game.tap(firstOccupied, null) is StarCoreGame.TapResult.Selected)
+    }
+
+    @Test
     fun `反挫败规则在空格不足时停止压核`() {
         val cfg = GameConfig(antiFrustrationFreeCells = 3)
         val game = StarCoreGame(cfg, scripted(0.0f))
@@ -143,6 +163,24 @@ class StarCoreGameTest {
         if (res is StarCoreGame.TapResult.Merged && res.level == cfg.maxLevel) {
             assertTrue("爆发应清除低等级核", res.burstCleared >= 0)
         }
+    }
+
+    @Test
+    fun `爆发只豁免合成目标而不是固定跳过最后一格`() {
+        val cfg = GameConfig(maxLevel = 3, burstClearsUpTo = 2)
+        val game = StarCoreGame(cfg, scripted(0.0f))
+        game.reset()
+        for (i in game.board().indices) game.debugPlace(i, 0)
+        // 0 + 1 合成 lv3；2 与最后一格 24 各有一颗 lv1，都应被爆发清除。
+        game.debugPlace(0, 2)
+        game.debugPlace(1, 2)
+        game.debugPlace(2, 1)
+        game.debugPlace(24, 1)
+
+        val result = game.tap(1, 0)
+        assertTrue("应合成最高等级并触发爆发：$result", result is StarCoreGame.TapResult.Merged)
+        assertEquals("最后一格不应被固定豁免", 2, (result as StarCoreGame.TapResult.Merged).burstCleared)
+        assertEquals("合成 30 + 两颗 lv1 各 8", 46, game.score)
     }
 
     @Test
